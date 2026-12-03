@@ -1034,6 +1034,21 @@
 
 			listenToDOM() {
 				acf.addAction( 'change_field', this.onFieldChange, 10, this );
+				// Nothing fires change_field, so listen for input changes
+				// directly, skipping fields the store doesn't track (blocks).
+				jQuery( document ).on( 'change', ( event ) => {
+					const $field = acf.findClosestField(
+						jQuery( event.target )
+					);
+					if ( ! $field.length ) {
+						return;
+					}
+					const field = acf.getField( $field );
+					const store = wp.data.select( STORE_NAME );
+					if ( store.getField( getTopLevelFieldKey( field ) ) ) {
+						this.onFieldChange( field );
+					}
+				} );
 				acf.addAction(
 					'append_field',
 					this.onFieldStructureChange,
