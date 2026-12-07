@@ -564,6 +564,7 @@ revision means edit access to its parent.
 * Unlike `acf_rest_reference_is_exposable()`, this doesn't require the post type to be shown in the
 REST API, because these fields can reference any post type in the editor.
 * @since ACF 6.8.11
+* @since SCF 6.9.11 Attachments can also be read by users who can read the post they're attached to.
 * @param integer|WP_User $user  The user ID or object. 0 for visitors who aren't logged in.
 * @param integer|WP_Post $post  The post ID or object.
 * @param array           $field Optional. The field referencing the post.
@@ -629,10 +630,12 @@ as back-references written by bidirectional sync, aren't checked.
 
 ## `_acf_field_has_relational_fields()`
 
-The internal ACF function to return whether a field is, or contains, a Relationship, Post Object or
-Page Link field, at any depth inside Repeater, Group, Clone and Flexible Content fields.
+The internal ACF function to return whether a field is, or contains, a Relationship, Post Object,
+Page Link, File, Image or Gallery field, at any depth inside Repeater, Group, Clone and Flexible Content
+fields.
 
 * @since ACF 6.8.11
+* @since SCF 6.9.11 Also matches File, Image and Gallery fields.
 * @param array $field The field array.
 * @return boolean
 
@@ -697,6 +700,36 @@ them when they save it.
 * @param integer|string $post_id The ACF post ID being saved.
 * @param array          $field   The field array.
 * @return mixed The value with disallowed IDs removed.
+
+## `scf_validate_readable_attachments()`
+
+Shows a validation error when a File, Image or Gallery field is submitted with media the user can't
+read, instead of saving the field without it and no notice.
+
+* Only a hint: acf_remove_disallowed_post_ids() still drops that media when the value is saved. Media
+already stored in the field passes, as it does there. Only inputs named `acf[...]` are checked, as they
+save to the object in `_acf_post_id`; other forms, such as nav menu items, save each value elsewhere.
+* @since SCF 6.9.11
+* @param boolean|string $valid The current validity, or an error message.
+* @param mixed          $value The submitted value.
+* @param array          $field The field array.
+* @param string         $input The input element's name attribute.
+* @return boolean|string
+
+## `scf_get_validated_post_id()`
+
+Returns the ACF post ID of the object a submitted form saves to, from its `_acf_post_id` input.
+
+* @since SCF 6.9.11
+* @return string The ACF post ID, or an empty string if the form didn't submit one.
+
+## `scf_clear_validated_post_ids_snapshot()`
+
+Discards the stored post IDs recorded while validating, once validation has finished, so the save
+records them again. Validation records them once for all the fields it checks.
+
+* @since SCF 6.9.11
+* @return void
 
 ## `acf_remove_unreadable_formatted_post_ids()`
 

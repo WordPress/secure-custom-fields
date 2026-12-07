@@ -18,14 +18,34 @@ Checks a user meta key against the keys WordPress uses for roles, capabilities o
 * @param string $key The user meta key.
 * @return boolean
 
-## `_scf_user_meta_rows_hold_protected_key()`
+## `scf_is_protected_post_meta_key()`
 
-Checks whether a write or delete for a user would change a row holding a protected key.
+Checks whether writing or deleting a post meta key would change data WordPress uses to find, and delete, an attachment's files.
 
-* @since SCF 6.9.9
+* @since SCF 6.9.11
+* @param string  $meta_key The post meta key, as passed to update_metadata() or delete_metadata().
+* @param integer $post_id  The post the key is written to or deleted from.
+* @return boolean
+
+## `_scf_is_protected_post_meta_name()`
+
+Checks a post meta key against the keys WordPress uses to find an attachment's files, ignoring case.
+
+* @since SCF 6.9.11
 @internal
-* @param integer $user_id  The user ID.
-* @param string  $meta_key The user meta key, unslashed.
+* @param string $key The post meta key.
+* @return boolean
+
+## `_scf_meta_rows_hold_protected_key()`
+
+Checks whether a write or delete for an object would change a row holding a protected key.
+
+* @since SCF 6.9.11
+@internal
+* @param string   $meta_type    The meta type, `user` or `post`.
+* @param integer  $object_id    The object ID.
+* @param string   $meta_key     The meta key, unslashed.
+* @param callable $is_protected Checks a stored meta key.
 * @return boolean
 
 ## `acf_get_meta()`

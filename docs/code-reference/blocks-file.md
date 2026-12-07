@@ -490,13 +490,28 @@ Loads ACF field values from the post meta if the block is configured to do so.
 * @param integer $post_id The ID of the post to retrieve meta from.
 * @return array
 
+## `_acf_record_block_meta_edit_permission()`
+
+Records whether the current user can edit a post before an update is written, while block meta
+values are waiting to be saved.
+
+* Saving can take away the permission to edit the post, for example when a role that can publish
+but not edit published posts publishes its own draft. Core checked the permission before the
+write, so acf_save_block_meta_values() accepts it too.
+* @since SCF 6.9.11
+@access private
+* @param integer $post_id The ID of the post being updated.
+* @return void
+
 ## `acf_save_block_meta_values()`
 
 Stores ACF field values in post meta for any blocks configured to do so.
 
 * @since ACF 6.3
+* @since SCF 6.9.11 Only saves for users who could write the post, or from a trusted context.
 * @param integer $post_id The ID of the post being saved.
 * @param WP_Post $post    The post object.
+* @param boolean $update  Whether this is an update of an existing post.
 * @return void
 
 ## `acf_get_block_meta_values_to_save()`
