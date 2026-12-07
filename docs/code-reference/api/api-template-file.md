@@ -215,6 +215,17 @@ eg. [acf field="heading" post_id="123" format_value="1"]
 * @param array $atts The shortcode attributes.
 * @return string|void
 
+## `scf_escape_shortcode_in_untrusted_block()`
+
+Stops the [acf] shortcode from running in block output that was not written by the post author.
+
+* Core renders blocks before it runs do_shortcode() on post content and block widgets, so text that a
+block prints on behalf of visitors or remote feeds is searched for shortcodes as if the author wrote it.
+* @since SCF 6.9.11
+* @param string $block_content The block output.
+* @param array  $block         The parsed block.
+* @return string
+
 ## `acf_bindings_should_reduce_user_data()`
 
 Checks whether a User field's value should be reduced to user IDs before it is

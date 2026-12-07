@@ -91,6 +91,17 @@ Returns the nonce action that signs a list of rendered field keys.
 * @param string $csv       The comma separated, sorted field keys.
 * @return string
 
+## `_acf_get_field_object_nonce_action()`
+
+Returns the nonce action a field's AJAX requests are signed with, bound to the object it was rendered for.
+
+* @since SCF 6.9.11
+@access private
+* @param string     $field_type The field type.
+* @param string     $field_key  The field key.
+* @param int|string $post_id    The ACF post ID the field was rendered for, as sent back by the JS.
+* @return string
+
 ## `_acf_field_render_state()`
 
 Returns the render state shared by acf_render_fields() and acf_render_field_wrap(), by reference.

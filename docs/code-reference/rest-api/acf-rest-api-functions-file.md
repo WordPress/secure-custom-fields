@@ -29,6 +29,17 @@ Replaces User subfield data with REST-safe values.
 * @param string $output_property The subfield property used as the output key.
 * @return mixed
 
+## `scf_rest_get_flexible_content_row_sub_fields()`
+
+Returns the sub fields of the layout a Flexible Content row was saved with.
+
+* Resolves the layout the way the field formats the row: by the stored layout
+name, with the last layout winning when names repeat.
+* @since SCF 6.9.11
+* @param array $field   The Flexible Content field array.
+* @param array $raw_row The raw row value.
+* @return array|null The layout's sub fields, or null when the row's layout isn't defined.
+
 ## `scf_rest_sanitize_user_data()`
 
 Replaces formatted User field data with REST-safe values based on the field definition.
@@ -183,7 +194,11 @@ or more of the referenced resources. Hooked into
 `acf/rest/format_value_for_rest` so the sanitizer only runs for field types
 that can carry reference data (either directly or via containers).
 
+* In other formats, only Image and File fields are reduced, because they
+follow their return format there. Containers format each subfield through
+{@see acf_format_value_for_rest()}, so nested fields reach this filter too.
 * @since SCF 6.9.6
+* @since SCF 6.9.11 Image and File fields are reduced in every format.
 * @param mixed          $value_formatted The formatted field value.
 * @param string|integer $post_id         The post ID of the current object.
 * @param array          $field           The field array.
