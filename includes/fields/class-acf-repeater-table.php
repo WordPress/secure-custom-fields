@@ -170,7 +170,7 @@ class ACF_Repeater_Table {
 			$div['data-per_page']   = $this->field['rows_per_page'];
 			$div['data-total_rows'] = $this->field['total_rows'];
 			$div['data-orig_name']  = $this->field['orig_name'];
-			$div['data-nonce']      = wp_create_nonce( 'acf_field_' . $this->field['type'] . '_' . $this->field['key'] );
+			$div['data-nonce']      = wp_create_nonce( _acf_get_field_object_nonce_action( $this->field['type'], $this->field['key'], acf_get_form_data( 'post_id' ) ) );
 		}
 
 		if ( empty( $this->value ) ) {

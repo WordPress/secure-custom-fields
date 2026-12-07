@@ -5,6 +5,67 @@
  */
 
 /**
+ * External dependencies
+ */
+import DOMPurify from 'dompurify';
+
+/**
+ * WordPress dependencies
+ */
+import { escapeHTML } from '@wordpress/escape-html';
+
+/**
+ * Bindable block attributes that the editor sets as plain DOM attributes
+ * (core/image, core/button, core/post-date, core/navigation-link). Every
+ * other bound attribute (content, text, caption) is rendered as rich text,
+ * i.e. as HTML.
+ *
+ * @since SCF 6.9.11
+ */
+const PLAIN_ATTRIBUTES = [
+	'id',
+	'url',
+	'alt',
+	'title',
+	'rel',
+	'linkTarget',
+	'datetime',
+];
+
+/**
+ * Sanitizes a field value that the editor will render as HTML.
+ *
+ * The server-side binding outputs the same value through acf_esc_html() and
+ * wp_kses_post(); stored values may have been written by users without
+ * unfiltered_html, so the editor must not render them as raw HTML either.
+ * Removes scripts, frames, event handlers and javascript: URLs, but keeps
+ * what the front end keeps and rich text can set, such as link targets and
+ * inline colors. With the datastore on, edits to the bound text are saved
+ * back to the field, so anything removed here would be lost.
+ *
+ * @since SCF 6.9.11
+ *
+ * @param {string} attribute The attribute being bound.
+ * @param {*}      value     The resolved field value.
+ * @return {*} The value, safe to render in the editor.
+ */
+export function sanitizeBindingValue( attribute, value ) {
+	if ( 'string' !== typeof value || PLAIN_ATTRIBUTES.includes( attribute ) ) {
+		return value;
+	}
+
+	if ( ! DOMPurify.isSupported ) {
+		return escapeHTML( value );
+	}
+
+	return DOMPurify.sanitize( value, {
+		USE_PROFILES: { html: true },
+		ADD_ATTR: [ 'target' ],
+		FORBID_TAGS: [ 'style', 'form' ],
+	} );
+}
+
+/**
  * Gets the SCF fields from the post entity.
  *
  * @since 6.5.0
@@ -66,9 +127,26 @@ export function resolveImageAttribute( imageObj, attribute ) {
  * @param {string} attribute The attribute being bound.
  * @param {Object} args      The binding arguments.
  * @param {Object} scfFields The SCF fields object.
- * @return {string} The resolved field value.
+ * @return {string|number} The resolved field value, sanitized for the attribute.
  */
 export function processFieldBinding( attribute, args, scfFields ) {
+	return sanitizeBindingValue(
+		attribute,
+		resolveFieldBinding( attribute, args, scfFields )
+	);
+}
+
+/**
+ * Resolves the raw value of a single field binding.
+ *
+ * @since SCF 6.9.11
+ *
+ * @param {string} attribute The attribute being bound.
+ * @param {Object} args      The binding arguments.
+ * @param {Object} scfFields The SCF fields object.
+ * @return {string|number} The resolved field value.
+ */
+function resolveFieldBinding( attribute, args, scfFields ) {
 	const fieldName = args?.key;
 	const fieldConfig = scfFields[ fieldName ];
 
@@ -78,6 +156,16 @@ export function processFieldBinding( attribute, args, scfFields ) {
 
 	const fieldType = fieldConfig.type;
 	const fieldValue = fieldConfig.formatted_value;
+
+	// Blocks build REST paths from `id`, so only an image field's positive
+	// integer attachment ID may be bound to it.
+	if ( 'id' === attribute ) {
+		const id =
+			'image' === fieldType
+				? String( resolveImageAttribute( fieldValue, attribute ) )
+				: '';
+		return /^[1-9]\d*$/.test( id ) ? Number( id ) : '';
+	}
 
 	switch ( fieldType ) {
 		case 'image':

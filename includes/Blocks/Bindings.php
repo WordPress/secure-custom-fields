@@ -66,7 +66,8 @@ class Bindings {
 
 			$field = get_field_object( $source_attrs['key'], $post_id, true, true, true );
 
-			if ( ! $field ) {
+			// Don't output another field's value through a field of the same name selected by key.
+			if ( ! $field || ! scf_field_owns_stored_value( $field, $post_id ) ) {
 				return '';
 			}
 

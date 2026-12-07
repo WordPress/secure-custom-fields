@@ -356,7 +356,7 @@ class Test_ACF_Field_Repeater_Ajax_Permissions extends BaseTestCase {
 			array(
 				'field_key'  => $inner_key,
 				'field_name' => 'test_repeater_ajax_group_inner',
-				'nonce'      => wp_create_nonce( 'acf_field_repeater_' . $inner_key ),
+				'nonce'      => wp_create_nonce( _acf_get_field_object_nonce_action( 'repeater', $inner_key, $post_id ) ),
 			)
 		);
 
@@ -538,7 +538,7 @@ class Test_ACF_Field_Repeater_Ajax_Permissions extends BaseTestCase {
 			'field_name'        => self::FIELD_NAME,
 			'rows_per_page'     => 1,
 			'refresh'           => false,
-			'nonce'             => wp_create_nonce( 'acf_field_repeater_' . self::FIELD_KEY ),
+			'nonce'             => wp_create_nonce( _acf_get_field_object_nonce_action( 'repeater', self::FIELD_KEY, $post_id ) ),
 			'post_id'           => $post_id,
 			'options_page_slug' => $options_page_slug,
 		);

@@ -341,6 +341,11 @@ if ( ! class_exists( 'acf_field_radio' ) ) :
 				return $value;
 			}
 
+			// bail early if the value is already stored on the object (edit forms re-submit it, and it may have been entered by a user without the capability)
+			if ( ! acf_get_field_type( 'select' )->get_values_not_yet_stored( $value, $post_id, $field ) ) {
+				return $value;
+			}
+
 			// get raw $field (may have been changed via repeater field)
 			// if field is local, it won't have an ID
 			$selector = $field['ID'] ? $field['ID'] : $field['key'];

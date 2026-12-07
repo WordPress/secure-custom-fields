@@ -6,7 +6,45 @@
 
 import { useState, useEffect, useMemo, useRef } from '@wordpress/element';
 import { Toolbar, ToolbarGroup, ToolbarButton, Modal } from '@wordpress/components';
+import DOMPurify from 'dompurify';
 import { PopoverWrapper } from './popover-wrapper';
+
+/**
+ * Sanitizes icon markup read from the attributes of a block preview element.
+ * The preview also contains field values, so these attributes are not always written by the block template.
+ *
+ * SVG `<use>` is kept when it points to an icon on the same page (`#id`), as icon sprites do.
+ *
+ * @param {string} iconHtml - Icon markup (an HTML tag or an SVG)
+ * @returns {string} - Markup without scripts, event handlers or frames
+ */
+const sanitizeIconHtml = ( iconHtml ) => {
+	const fragment = DOMPurify.sanitize( String( iconHtml ), {
+		USE_PROFILES: { html: true, svg: true },
+		FORBID_TAGS: [ 'style', 'form' ],
+		ADD_TAGS: [ 'use' ],
+		ADD_ATTR: [ 'href', 'xlink:href' ],
+		RETURN_DOM_FRAGMENT: true,
+	} );
+
+	// Only keep <use> elements that reference something on the page, never another document.
+	fragment.querySelectorAll( 'use' ).forEach( ( use ) => {
+		const references = [ 'href', 'xlink:href' ]
+			.map( ( name ) => use.getAttribute( name ) )
+			.filter( ( value ) => null !== value );
+
+		if (
+			! references.length ||
+			references.some( ( value ) => ! value.startsWith( '#' ) )
+		) {
+			use.remove();
+		}
+	} );
+
+	const wrapper = fragment.ownerDocument.createElement( 'div' );
+	wrapper.appendChild( fragment );
+	return wrapper.innerHTML;
+};
 
 /**
  * InlineEditingToolbar component
@@ -97,7 +135,13 @@ export const InlineEditingToolbar = ( {
 		}
 
 		if ( icon ) {
-			icon = <i dangerouslySetInnerHTML={ { __html: icon } } />;
+			icon = (
+				<i
+					dangerouslySetInnerHTML={ {
+						__html: sanitizeIconHtml( icon ),
+					} }
+				/>
+			);
 		}
 
 		if ( ! icon && currentContentEditableElement && ! currentInlineEditingElement ) {
@@ -337,7 +381,9 @@ export const InlineEditingToolbar = ( {
 												) : (
 													<i
 														dangerouslySetInnerHTML={ {
-															__html: fieldIconSvg,
+															__html: sanitizeIconHtml(
+																fieldIconSvg
+															),
 														} }
 													/>
 												)

@@ -390,6 +390,34 @@ class Test_API_Image_Attachment_Validation extends BaseTestCase {
 	}
 
 	/**
+	 * A basic upload validates against the field whose nonce acf_upload_files()
+	 * verified, even when the request also carries a media modal query parameter
+	 * naming another (or no) field.
+	 */
+	public function test_upload_prefilter_prefers_verified_basic_upload_field() {
+		acf_add_local_field(
+			array(
+				'key'        => 'field_basic_upload_pdf',
+				'name'       => 'basic_upload_pdf',
+				'label'      => 'Certificate',
+				'type'       => 'file',
+				'parent'     => 'group_basic_upload_pdf',
+				'mime_types' => 'pdf',
+			)
+		);
+
+		$_POST['_acfuploader']          = 'field_basic_upload_pdf';
+		$_POST['query']['_acfuploader'] = 'no_such_field';
+
+		$file = acf_get_instance( 'ACF_Media' )->handle_upload_prefilter( $this->upload_fixture( 'plain text', 'notes.txt' ) );
+
+		$this->assertIsString( $file['error'] );
+		$this->assertStringContainsString( 'pdf', $file['error'] );
+
+		acf_remove_local_field( 'field_basic_upload_pdf' );
+	}
+
+	/**
 	 * Uploads without an image field keep the default MIME types.
 	 */
 	public function test_upload_file_keeps_default_mimes_without_image_field() {

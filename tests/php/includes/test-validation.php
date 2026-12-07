@@ -509,6 +509,39 @@ class Test_Validation extends BaseTestCase {
 		$this->assertFalse( acf_get_validation_errors(), 'No errors should be recorded' );
 	}
 
+	/**
+	 * Test a repeater sub-field addressed by name (as update_row() accepts it) is validated.
+	 */
+	public function test_repeater_sub_field_by_name_adds_nested_error() {
+		$field = acf_get_field( 'field_validation_repeater' );
+
+		$value = array(
+			'row-0' => array( 'validation_rep_sub' => '' ),
+		);
+
+		acf_validate_value( $value, $field, 'acf[field_validation_repeater]' );
+
+		$error = acf_get_validation_error( 'acf[field_validation_repeater][row-0][validation_rep_sub]' );
+		$this->assertIsArray( $error, 'A sub-field posted under its name should be validated like one posted under its key' );
+		$this->assertSame( 'Repeater Sub Text value is required', $error['message'], 'Should use the sub-field label in the message' );
+	}
+
+	/**
+	 * Test a repeater row whose key contains "_deleted" is still validated; update_row() saves it.
+	 */
+	public function test_repeater_deleted_row_key_is_validated() {
+		$field = acf_get_field( 'field_validation_repeater' );
+
+		$value = array(
+			'row-0_deleted' => array( 'field_validation_rep_sub' => '' ),
+		);
+
+		acf_validate_value( $value, $field, 'acf[field_validation_repeater]' );
+
+		$error = acf_get_validation_error( 'acf[field_validation_repeater][row-0_deleted][field_validation_rep_sub]' );
+		$this->assertIsArray( $error, 'A row key is not a deletion marker; its sub-fields should be validated' );
+	}
+
 	// =========================================================================
 	// Group field nested validation.
 	// =========================================================================
@@ -538,6 +571,21 @@ class Test_Validation extends BaseTestCase {
 
 		$this->assertTrue( acf_validate_value( $value, $field, 'acf[field_validation_group]' ), 'A filled group should be valid' );
 		$this->assertFalse( acf_get_validation_errors(), 'No errors should be recorded' );
+	}
+
+	/**
+	 * Test a group sub-field addressed by name (as update_value() accepts it) is validated.
+	 */
+	public function test_group_sub_field_by_name_adds_nested_error() {
+		$field = acf_get_field( 'field_validation_group' );
+
+		$value = array( 'validation_group_sub' => '' );
+
+		acf_validate_value( $value, $field, 'acf[field_validation_group]' );
+
+		$error = acf_get_validation_error( 'acf[field_validation_group][validation_group_sub]' );
+		$this->assertIsArray( $error, 'A sub-field posted under its name should be validated like one posted under its key' );
+		$this->assertSame( 'Group Sub Text value is required', $error['message'], 'Should use the sub-field label in the message' );
 	}
 
 	// =========================================================================

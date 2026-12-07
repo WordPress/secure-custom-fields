@@ -2265,6 +2265,11 @@ function acf_add_block_meta_values( $block, $post_id ) {
 		return $block;
 	}
 
+	// Bail if the post is password protected and the current user can't edit it.
+	if ( acf_post_password_required( $post_id ) && ! acf_current_user_can_edit_post( (int) $post_id ) ) {
+		return $block;
+	}
+
 	$fields = acf_get_block_fields( $block );
 
 	if ( empty( $fields ) ) {
@@ -2297,19 +2302,57 @@ function acf_add_block_meta_values( $block, $post_id ) {
 }
 
 /**
+ * Records whether the current user can edit a post before an update is written, while block meta
+ * values are waiting to be saved.
+ *
+ * Saving can take away the permission to edit the post, for example when a role that can publish
+ * but not edit published posts publishes its own draft. Core checked the permission before the
+ * write, so acf_save_block_meta_values() accepts it too.
+ *
+ * @since SCF 6.9.11
+ * @access private
+ *
+ * @param integer $post_id The ID of the post being updated.
+ * @return void
+ */
+function _acf_record_block_meta_edit_permission( $post_id ) {
+	if ( acf_get_store( 'block-meta-values' )->get() ) {
+		acf_set_data( "block_meta_could_edit_{$post_id}", current_user_can( 'edit_post', $post_id ) );
+	}
+}
+add_action( 'pre_post_update', '_acf_record_block_meta_edit_permission' );
+
+/**
  * Stores ACF field values in post meta for any blocks configured to do so.
  *
  * @since ACF 6.3
+ * @since SCF 6.9.11 Only saves for users who could write the post, or from a trusted context.
  *
  * @param integer $post_id The ID of the post being saved.
  * @param WP_Post $post    The post object.
+ * @param boolean $update  Whether this is an update of an existing post.
  * @return void
  */
-function acf_save_block_meta_values( $post_id, $post ) {
+function acf_save_block_meta_values( $post_id, $post, $update = true ) {
+	$could_edit = acf_get_data( "block_meta_could_edit_{$post_id}" );
+	if ( null !== $could_edit ) {
+		acf_set_data( "block_meta_could_edit_{$post_id}", null );
+	}
+
 	$meta_values = acf_get_block_meta_values_to_save( $post->post_content, $post_id );
 
 	if ( empty( $meta_values ) ) {
 		return;
+	}
+
+	// Anyone who can write post_content controls these values, so only save them for users who could write the post:
+	// who can edit it now, could edit it before this update, or can create posts of its type when inserting it.
+	if ( ! acf_is_trusted_save_context() && ! $could_edit && ! current_user_can( 'edit_post', $post_id ) ) {
+		$post_type = get_post_type_object( $post->post_type );
+
+		if ( $update || ! $post_type || ! current_user_can( $post_type->cap->create_posts ) ) {
+			return;
+		}
 	}
 
 	// Block meta values come from post_content, never from uploads.
@@ -2318,7 +2361,7 @@ function acf_save_block_meta_values( $post_id, $post ) {
 	// Save values for any post meta blocks.
 	acf_save_post( $post_id, $meta_values );
 }
-add_action( 'save_post', 'acf_save_block_meta_values', 10, 2 );
+add_action( 'save_post', 'acf_save_block_meta_values', 10, 3 );
 
 /**
  * Iterates over blocks in post content and retrieves values

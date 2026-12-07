@@ -500,6 +500,9 @@ if ( ! class_exists( 'acf_field_checkbox' ) ) :
 			// save_custom
 			if ( $field['save_custom'] ) {
 
+				// only persist values added by this save (stored values may have been entered by a user without the capability)
+				$new_values = acf_get_field_type( 'select' )->get_values_not_yet_stored( $value, $post_id, $field );
+
 				// get raw $field (may have been changed via repeater field)
 				// if field is local, it won't have an ID
 				$selector = $field['ID'] ? $field['ID'] : $field['key'];
@@ -513,7 +516,7 @@ if ( ! class_exists( 'acf_field_checkbox' ) ) :
 					return $value;
 				}
 
-				acf_get_field_type( 'select' )->append_user_choices_to_field( $value, $post_id, $field );
+				acf_get_field_type( 'select' )->append_user_choices_to_field( $new_values, $post_id, $field );
 			}
 
 			// return

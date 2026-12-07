@@ -204,10 +204,7 @@ class Test_ACF_Field_Wysiwyg extends Abstract_ACF_Field_Test {
 	}
 
 	/**
-	 * Test format_value returns non-string unchanged.
-	 *
-	 * Tests the early return for non-strings:
-	 * `if ( empty( $value ) || ! is_string( $value ) ) { return $value; }`
+	 * Test format_value returns non-string unchanged when not escaping HTML.
 	 */
 	public function test_format_value_returns_array_unchanged() {
 		$field = $this->get_field();
@@ -217,6 +214,18 @@ class Test_ACF_Field_Wysiwyg extends Abstract_ACF_Field_Test {
 
 		$this->assertIsArray( $result );
 		$this->assertEquals( $array, $result );
+	}
+
+	/**
+	 * Test format_value escapes a non-string value when escaping HTML.
+	 */
+	public function test_format_value_escapes_array_with_escape_html() {
+		$field = $this->get_field();
+		$array = array( '<script>alert(1)</script>', array( '<strong>bold</strong>' ) );
+
+		$result = $this->field_instance->format_value( $array, $this->post_id, $field, true );
+
+		$this->assertSame( array( 'alert(1)', array( '<strong>bold</strong>' ) ), $result );
 	}
 
 	/**

@@ -76,6 +76,33 @@ describe( 'Relationship Field paging', () => {
 		delete global.acf;
 	} );
 
+	it( 'escapes the input name of a newly selected item', () => {
+		const escape = ( string ) =>
+			String( string ).replace(
+				/[&<>"']/g,
+				( chr ) =>
+					( {
+						'&': '&amp;',
+						'<': '&lt;',
+						'>': '&gt;',
+						'"': '&quot;',
+						"'": '&#39;',
+					} )[ chr ]
+			);
+		global.acf.strEscape = escape;
+		global.acf.escAttr = escape;
+
+		const html = fieldDefinition.newValue.call(
+			{ getInputName: () => '"><img src=x onerror=alert(1)>' },
+			{ id: 1, text: 'Post' }
+		);
+
+		expect( html ).not.toContain( '<img' );
+		expect( html ).toContain(
+			'name="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;[]"'
+		);
+	} );
+
 	it( 'loads more choices when the field is shown', () => {
 		expect( fieldDefinition.events.showField ).toBe( 'maybeFetchMore' );
 	} );

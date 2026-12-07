@@ -174,4 +174,108 @@ class Test_ACF_Field_User extends Abstract_ACF_Field_Test {
 
 		$this->assertEquals( $user_ids, $result );
 	}
+
+	/**
+	 * Inserts a user with the given role and returns its ID.
+	 *
+	 * @param string $role The role.
+	 * @return integer
+	 */
+	private function insert_user( $role ) {
+		$login = $role . '_' . uniqid();
+		return wp_insert_user(
+			array(
+				'user_login' => $login,
+				'user_pass'  => 'password',
+				'user_email' => $login . '@example.com',
+				'role'       => $role,
+			)
+		);
+	}
+
+	/**
+	 * Renders the field as a user with the given role.
+	 *
+	 * WP_User_Query runs no real SQL under WorDBless, so the lookup is answered through 'users_pre_query'
+	 * with the stored users, honouring its 'include' and 'role__in' query vars as the database would.
+	 *
+	 * @param string $role  The role of the current user.
+	 * @param array  $field The field settings.
+	 * @return string The rendered HTML.
+	 */
+	private function render_as( $role, $field ) {
+		wp_set_current_user( $this->insert_user( $role ) );
+
+		$lookup = function ( $results, $query ) {
+			$users = array();
+			foreach ( (array) $query->query_vars['include'] as $id ) {
+				$user = get_userdata( $id );
+				if ( $user && ( empty( $query->query_vars['role__in'] ) || array_intersect( $user->roles, $query->query_vars['role__in'] ) ) ) {
+					// WP_User_Query turns the IDs into users itself.
+					$users[] = $user->ID;
+				}
+			}
+			return $users;
+		};
+		add_filter( 'users_pre_query', $lookup, 10, 2 );
+
+		ob_start();
+		$this->field_instance->render_field( $field );
+		$html = ob_get_clean();
+
+		remove_filter( 'users_pre_query', $lookup, 10 );
+		wp_set_current_user( 0 );
+
+		return $html;
+	}
+
+	/**
+	 * Test render_field keeps a stored user outside the field's roles as an option, so the next save keeps the value.
+	 */
+	public function test_render_field_keeps_stored_user_outside_roles() {
+		$editor_id = $this->insert_user( 'editor' );
+		$field     = $this->get_field(
+			array(
+				'role'  => array( 'author' ),
+				'value' => array( $editor_id ),
+			)
+		);
+
+		$this->assertStringContainsString( 'value="' . $editor_id . '"', $this->render_as( 'subscriber', $field ) );
+	}
+
+	/**
+	 * Test render_field does not show the login or name of a stored user outside the field's roles to users who cannot list users.
+	 */
+	public function test_render_field_hides_details_of_user_outside_roles() {
+		$editor_id = $this->insert_user( 'editor' );
+		$editor    = get_userdata( $editor_id );
+		$field     = $this->get_field(
+			array(
+				'role'  => array( 'author' ),
+				'value' => array( $editor_id ),
+			)
+		);
+
+		$html = $this->render_as( 'subscriber', $field );
+		$this->assertStringNotContainsString( $editor->user_login, $html );
+		$this->assertStringContainsString( acf_get_restricted_post_title(), $html );
+
+		$this->assertStringContainsString( $editor->user_login, $this->render_as( 'administrator', $field ) );
+	}
+
+	/**
+	 * Test render_field shows a stored user with one of the field's roles as usual.
+	 */
+	public function test_render_field_shows_user_within_roles() {
+		$author_id = $this->insert_user( 'author' );
+		$field     = $this->get_field(
+			array(
+				'role'  => array( 'author' ),
+				'value' => array( $author_id ),
+			)
+		);
+
+		$this->assertStringContainsString( get_userdata( $author_id )->user_login, $this->render_as( 'subscriber', $field ) );
+	}
 }

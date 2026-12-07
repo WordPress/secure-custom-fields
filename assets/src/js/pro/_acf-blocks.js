@@ -773,11 +773,19 @@ const {
 				// Replace names for JSX counterparts.
 				name = getJSXName( name );
 
-				// Convert JSON values. Ignore values that merely start with a
+				// Convert JSON values, but only for <InnerBlocks />, whose props
+				// (template, allowedBlocks) are arrays and objects. On DOM
+				// elements React stringifies them again, so decoding there only
+				// lets a KSES-clean value such as href='["javascript\u003a..."]'
+				// change meaning. Ignore values that merely start with a
 				// JSON-like character but aren't valid JSON (e.g. an oEmbed
 				// title beginning with "[" or "{").
 				const c1 = value.charAt( 0 );
-				if ( c1 === '[' || c1 === '{' ) {
+				if (
+					( c1 === '[' || c1 === '{' ) &&
+					nodeAttr.ownerElement?.nodeName.toLowerCase() ===
+						'innerblocks'
+				) {
 					try {
 						value = JSON.parse( value );
 					} catch ( err ) {}

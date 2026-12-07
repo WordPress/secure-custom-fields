@@ -1081,6 +1081,15 @@ function acf_shortcode( $atts ) {
 
 	// Try to get the field value, ensuring any non-safe HTML is stripped from wysiwyg fields via `acf_the_content`
 	$field = get_field_object( $atts['field'], $post_id, $atts['format_value'], true, true );
+
+	// Don't output another field's value through a field of the same name selected by key.
+	if ( $field && ! scf_field_owns_stored_value( $field, $post_id ) ) {
+		if ( $filter_applied ) {
+			remove_filter( 'acf/prevent_access_to_unknown_fields', '__return_true' );
+		}
+		return;
+	}
+
 	$value = $field ? $field['value'] : get_field( $atts['field'], $post_id, $atts['format_value'], true );
 
 	$field_type = is_array( $field ) && isset( $field['type'] ) ? $field['type'] : 'text';
@@ -1142,6 +1151,40 @@ function acf_shortcode( $atts ) {
 	return $value;
 }
 add_shortcode( 'acf', 'acf_shortcode' );
+
+/**
+ * Stops the [acf] shortcode from running in block output that was not written by the post author.
+ *
+ * Core renders blocks before it runs do_shortcode() on post content and block widgets, so text that a
+ * block prints on behalf of visitors or remote feeds is searched for shortcodes as if the author wrote it.
+ *
+ * @since SCF 6.9.11
+ *
+ * @param string $block_content The block output.
+ * @param array  $block         The parsed block.
+ * @return string
+ */
+function scf_escape_shortcode_in_untrusted_block( $block_content, $block ) {
+	if ( ! is_string( $block_content ) || empty( $block['blockName'] ) || false === strpos( $block_content, '[acf' ) ) {
+		return $block_content;
+	}
+
+	$untrusted_blocks = array(
+		'core/latest-comments',
+		'core/comments',
+		'core/comment-template',
+		'core/post-comments',
+		'core/query-title',
+		'core/rss',
+	);
+
+	if ( ! in_array( $block['blockName'], $untrusted_blocks, true ) ) {
+		return $block_content;
+	}
+
+	return str_replace( '[acf', '&#91;acf', $block_content );
+}
+add_filter( 'render_block', 'scf_escape_shortcode_in_untrusted_block', PHP_INT_MAX, 2 );
 
 /**
  * Checks whether a User field's value should be reduced to user IDs before it is

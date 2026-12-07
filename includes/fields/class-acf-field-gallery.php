@@ -482,8 +482,18 @@ if ( ! class_exists( 'acf_field_gallery' ) ) :
 					)
 				);
 
-				// Load attachment data for each post.
-				$attachments = array_map( 'acf_get_attachment', $posts );
+				// Load attachment data for each post. Attachments that can't be read show as restricted and keep their ID, so it's saved again.
+				$attachments = array_map(
+					function ( $post ) use ( $field ) {
+						return acf_current_user_can_read_post( $post, $field ) ? acf_get_attachment( $post ) : array(
+							'ID'       => $post->ID,
+							'title'    => '',
+							'type'     => 'file',
+							'filename' => acf_get_restricted_post_title(),
+						);
+					},
+					$posts
+				);
 			}
 
 			?>
@@ -502,8 +512,11 @@ if ( ! class_exists( 'acf_field_gallery' ) ) :
 								$a_filename = $attachment['filename'];
 								$a_class    = "acf-gallery-attachment -{$a_type}";
 
-								// Get thumbnail.
-								$a_thumbnail = acf_get_post_thumbnail( $a_id, $field['preview_size'] );
+								// Get thumbnail. Attachments that can't be read have no URL, and show a generic icon.
+								$a_thumbnail = isset( $attachment['url'] ) ? acf_get_post_thumbnail( $a_id, $field['preview_size'] ) : array(
+									'url'  => wp_mime_type_icon( 'default' ),
+									'type' => 'icon',
+								);
 								$a_class    .= ( 'icon' === $a_thumbnail['type'] ) ? ' -icon' : '';
 
 								?>
@@ -911,6 +924,9 @@ if ( ! class_exists( 'acf_field_gallery' ) ) :
 			// - Parse each id as string for SQL LIKE queries.
 			$value = array_map( 'acf_idval', $value );
 			$value = array_map( 'strval', $value );
+
+			// Drop newly selected attachments the user can't read.
+			$value = acf_remove_disallowed_post_ids( $value, $post_id, $field );
 
 			// Return value.
 			return $value;

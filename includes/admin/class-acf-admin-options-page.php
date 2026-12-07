@@ -107,6 +107,11 @@ if ( ! class_exists( 'acf_admin_options_page' ) ) :
 			// vars
 			$this->page = acf_get_options_page( $plugin_page );
 
+			// A redirecting parent registers its first child's slug with the parent's capability, so check the page's own.
+			if ( ! $this->page || ! current_user_can( $this->page['capability'] ) ) {
+				wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'secure-custom-fields' ), 403 );
+			}
+
 			// get post_id (allow lang modification)
 			$this->page['post_id'] = acf_get_valid_post_id( $this->page['post_id'] );
 

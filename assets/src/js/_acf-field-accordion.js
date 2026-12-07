@@ -43,7 +43,9 @@
 				var $newLabel = $( '<div class="acf-accordion-title"/>' );
 				var $newInput = $( '<div class="acf-accordion-content"/>' );
 				var $newTable = $(
-					'<table class="' + $table.attr( 'class' ) + '"/>'
+					'<table class="' +
+						acf.escAttr( $table.attr( 'class' ) ) +
+						'"/>'
 				);
 				var $newWrap = $( '<tbody/>' );
 

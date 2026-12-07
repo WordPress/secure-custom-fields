@@ -57,6 +57,26 @@ function acf_get_reference( $field_name, $post_id ) {
 }
 
 /**
+ * Checks that the value stored under a field's name was saved by this field.
+ *
+ * Values are stored by field name, so fields of the same name share one meta key. A field selected by key
+ * is found whatever the post_id is, and the stored reference says which field key saved the value.
+ *
+ * @since SCF 6.9.11
+ *
+ * @param array $field   The field array.
+ * @param mixed $post_id The post_id of which the value is saved against.
+ * @return boolean False if the stored reference names another field.
+ */
+function scf_field_owns_stored_value( $field, $post_id ) {
+	$reference = acf_get_reference( $field['name'], $post_id );
+	$key       = isset( $field['__key'] ) ? $field['__key'] : $field['key'];
+
+	// A seamless clone references its own key followed by the key of the field it clones.
+	return ! $reference || $reference === $key || str_ends_with( $reference, '_' . $key );
+}
+
+/**
  * Retrieves the value for a given field and post_id.
  *
  * @date    28/09/13

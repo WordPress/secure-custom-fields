@@ -22,7 +22,7 @@ function scf_is_protected_user_meta_key( $meta_key, $user_id = 0 ) {
 	/*
 	 * Writes and deletes find their rows with the database's collation, which can match a key spelled differently.
 	 */
-	return (int) $user_id > 0 && _scf_user_meta_rows_hold_protected_key( (int) $user_id, wp_unslash( $meta_key ) );
+	return (int) $user_id > 0 && _scf_meta_rows_hold_protected_key( 'user', (int) $user_id, wp_unslash( $meta_key ), '_scf_is_protected_user_meta_name' );
 }
 
 /**
@@ -63,30 +63,74 @@ function _scf_is_protected_user_meta_name( $key ) {
 }
 
 /**
- * Checks whether a write or delete for a user would change a row holding a protected key.
+ * Checks whether writing or deleting a post meta key would change data WordPress uses to find, and delete, an attachment's files.
  *
- * @since SCF 6.9.9
- * @internal
+ * @since SCF 6.9.11
  *
- * @param integer $user_id  The user ID.
- * @param string  $meta_key The user meta key, unslashed.
+ * @param string  $meta_key The post meta key, as passed to update_metadata() or delete_metadata().
+ * @param integer $post_id  The post the key is written to or deleted from.
  * @return boolean
  */
-function _scf_user_meta_rows_hold_protected_key( $user_id, $meta_key ) {
+function scf_is_protected_post_meta_key( $meta_key, $post_id ) {
+	$meta_key = wp_unslash( (string) $meta_key );
+
+	if ( _scf_is_protected_post_meta_name( $meta_key ) ) {
+		return true;
+	}
+
+	/*
+	 * The database's collation can also match a key spelled differently to an existing row. WordPress only deletes
+	 * files for attachments, so other posts skip that lookup.
+	 */
+	return 'attachment' === get_post_type( (int) $post_id ) && _scf_meta_rows_hold_protected_key( 'post', (int) $post_id, $meta_key, '_scf_is_protected_post_meta_name' );
+}
+
+/**
+ * Checks a post meta key against the keys WordPress uses to find an attachment's files, ignoring case.
+ *
+ * @since SCF 6.9.11
+ * @internal
+ *
+ * @param string $key The post meta key.
+ * @return boolean
+ */
+function _scf_is_protected_post_meta_name( $key ) {
+	/*
+	 * wp_delete_attachment_files() deletes the files these point at. wp_restore_image() copies backup sizes into
+	 * the other two.
+	 */
+	return in_array( strtolower( $key ), array( '_wp_attached_file', '_wp_attachment_metadata', '_wp_attachment_backup_sizes' ), true );
+}
+
+/**
+ * Checks whether a write or delete for an object would change a row holding a protected key.
+ *
+ * @since SCF 6.9.11
+ * @internal
+ *
+ * @param string   $meta_type    The meta type, `user` or `post`.
+ * @param integer  $object_id    The object ID.
+ * @param string   $meta_key     The meta key, unslashed.
+ * @param callable $is_protected Checks a stored meta key.
+ * @return boolean
+ */
+function _scf_meta_rows_hold_protected_key( $meta_type, $object_id, $meta_key, $is_protected ) {
 	global $wpdb;
 
-	$table = _get_meta_table( 'user' );
+	$table = _get_meta_table( $meta_type );
 	if ( ! $table ) {
 		return false;
 	}
+
+	$column = sanitize_key( $meta_type . '_id' );
 
 	/*
 	 * The same lookup update_metadata() and delete_metadata() run.
 	 */
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	$keys = $wpdb->get_col( $wpdb->prepare( "SELECT meta_key FROM $table WHERE meta_key = %s AND user_id = %d", $meta_key, $user_id ) );
+	$keys = $wpdb->get_col( $wpdb->prepare( "SELECT meta_key FROM $table WHERE meta_key = %s AND $column = %d", $meta_key, $object_id ) );
 	foreach ( $keys as $key ) {
-		if ( _scf_is_protected_user_meta_name( $key ) ) {
+		if ( $is_protected( $key ) ) {
 			return true;
 		}
 	}
@@ -267,6 +311,10 @@ function acf_update_metadata( $post_id = 0, $name = '', $value = '', $hidden = f
 		return false;
 	}
 
+	if ( 'post' === $type && scf_is_protected_post_meta_key( $prefix . $name, $id ) ) {
+		return false;
+	}
+
 	// Determine CRUD function.
 	// - Relies on decoded post_id result to identify option or meta types.
 	// - Uses xxx_metadata(type) instead of xxx_type_meta() to bypass additional logic that could alter the ID.
@@ -312,6 +360,10 @@ function acf_delete_metadata( $post_id = 0, $name = '', $hidden = false ) {
 	}
 
 	if ( 'user' === $type && scf_is_protected_user_meta_key( $prefix . $name, $id ) ) {
+		return false;
+	}
+
+	if ( 'post' === $type && scf_is_protected_post_meta_key( $prefix . $name, $id ) ) {
 		return false;
 	}
 

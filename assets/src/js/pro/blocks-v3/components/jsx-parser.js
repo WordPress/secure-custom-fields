@@ -145,10 +145,17 @@ function parseAttribute( attribute ) {
 			}
 
 			attrName = getJSXNameReplacement( attrName );
+			// Decode JSON values only for <InnerBlocks />, whose props (template,
+			// allowedBlocks) are arrays and objects. On DOM elements React
+			// stringifies them again, so decoding there only lets a KSES-clean
+			// value such as href='["javascript\u003a..."]' change meaning.
 			// Ignore values that merely start with a JSON-like character but
 			// aren't valid JSON (e.g. an oEmbed title beginning with "[" or "{").
 			const firstChar = attrValue.charAt( 0 );
-			if ( firstChar === '[' || firstChar === '{' ) {
+			if (
+				( firstChar === '[' || firstChar === '{' ) &&
+				attribute.ownerElement?.nodeName.toLowerCase() === 'innerblocks'
+			) {
 				try {
 					attrValue = JSON.parse( attrValue );
 				} catch ( err ) {}

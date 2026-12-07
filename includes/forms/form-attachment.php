@@ -112,6 +112,11 @@ acf.unload.active = 0;
 		 */
 		function edit_attachment( $form_fields, $post ) {
 
+			// bail early if the user cannot edit this attachment (the form contains its stored values)
+			if ( ! current_user_can( 'edit_post', $post->ID ) ) {
+				return $form_fields;
+			}
+
 			// vars
 			$is_page = acf_is_screen( 'attachment' );
 			$post_id = $post->ID;

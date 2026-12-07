@@ -39,6 +39,9 @@ if ( ! class_exists( 'ACF_Field_User' ) ) :
 			// Add AJAX query.
 			add_action( 'wp_ajax_acf/fields/user/query', array( $this, 'ajax_query' ) );
 			add_action( 'wp_ajax_nopriv_acf/fields/user/query', array( $this, 'ajax_query' ) );
+
+			// Apply the field's query filters whichever action the query arrives on.
+			add_action( 'acf/ajax/query_users/init', array( $this, 'ajax_query_add_filters' ), 10, 2 );
 		}
 
 		/**
@@ -184,10 +187,14 @@ if ( ! class_exists( 'ACF_Field_User' ) ) :
 					)
 				);
 
+				// Users without one of the field's roles are not offered by the AJAX query either, so don't show who they are to users who can't list users.
+				// They stay as options, so saving the form keeps the stored value.
+				$roles = $field['role'] && ! current_user_can( 'list_users' ) ? acf_array( $field['role'] ) : array();
+
 				// Append.
 				if ( $users ) {
 					foreach ( $users as $user ) {
-						$field['choices'][ $user->ID ] = $this->get_result( $user, $field );
+						$field['choices'][ $user->ID ] = ! $roles || array_intersect( (array) $user->roles, $roles ) ? $this->get_result( $user, $field ) : acf_get_restricted_post_title();
 					}
 				}
 			}
@@ -382,9 +389,6 @@ if ( ! class_exists( 'ACF_Field_User' ) ) :
 
 			// Add query hooks.
 			add_action( 'acf/ajax/query_users/init', array( $this, 'ajax_query_init' ), 10, 2 );
-			add_filter( 'acf/ajax/query_users/args', array( $this, 'ajax_query_args' ), 10, 3 );
-			add_filter( 'acf/ajax/query_users/result', array( $this, 'ajax_query_result' ), 10, 3 );
-			add_filter( 'acf/ajax/query_users/search_columns', array( $this, 'ajax_query_search_columns' ), 10, 4 );
 			// Simulate AJAX request.
 			acf_get_instance( 'ACF_Ajax_Query_Users' )->request();
 		}
@@ -412,6 +416,31 @@ if ( ! class_exists( 'ACF_Field_User' ) ) :
 			if ( ! acf_verify_ajax( $nonce, $key, true, 'user' ) ) {
 				$query->send( new WP_Error( 'acf_invalid_request', __( 'Invalid request.', 'secure-custom-fields' ), array( 'status' => 404 ) ) );
 			}
+		}
+
+		/**
+		 * Adds the field's query filters to a user query made for a User field, on either AJAX action.
+		 *
+		 * @since SCF 6.9.11
+		 *
+		 * @param   array          $request The query request.
+		 * @param   ACF_Ajax_Query $query   The query object.
+		 * @return  void
+		 */
+		public function ajax_query_add_filters( $request, $query ) {
+			// The conditional logic lookup in the field group editor lists all users and requires the SCF capability.
+			if ( ! empty( $request['conditional_logic'] ) && acf_current_user_can_admin() ) {
+				return;
+			}
+
+			// Require field and make sure it's a user field.
+			if ( ! $query->field || $query->field['type'] !== $this->name ) {
+				return;
+			}
+
+			add_filter( 'acf/ajax/query_users/args', array( $this, 'ajax_query_args' ), 10, 3 );
+			add_filter( 'acf/ajax/query_users/result', array( $this, 'ajax_query_result' ), 10, 3 );
+			add_filter( 'acf/ajax/query_users/search_columns', array( $this, 'ajax_query_search_columns' ), 10, 4 );
 		}
 
 		/**

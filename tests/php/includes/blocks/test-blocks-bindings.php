@@ -122,6 +122,29 @@ class Test_Blocks_Bindings extends BaseTestCase {
 							),
 						),
 					),
+					array(
+						'key'     => 'field_bindings_flex',
+						'name'    => 'bindings_flex',
+						'label'   => 'Flexible Content',
+						'type'    => 'flexible_content',
+						'layouts' => array(
+							'layout_bindings_flex' => array(
+								'key'        => 'layout_bindings_flex',
+								'name'       => 'row',
+								'label'      => 'Row',
+								'display'    => 'block',
+								'sub_fields' => array(
+									array(
+										'key'   => 'field_bindings_flex_text',
+										'name'  => 'text',
+										'label' => 'Text',
+										'type'  => 'text',
+										'allow_in_bindings' => true,
+									),
+								),
+							),
+						),
+					),
 				),
 				'location' => array(
 					array(
@@ -154,7 +177,7 @@ class Test_Blocks_Bindings extends BaseTestCase {
 		}
 
 		acf_remove_local_field_group( 'group_blocks_bindings' );
-		foreach ( array( 'field_bindings_text', 'field_bindings_select', 'field_bindings_private', 'field_bindings_relationship', 'field_bindings_no_flag', 'field_bindings_group', 'field_bindings_group_inner' ) as $key ) {
+		foreach ( array( 'field_bindings_text', 'field_bindings_select', 'field_bindings_private', 'field_bindings_relationship', 'field_bindings_no_flag', 'field_bindings_group', 'field_bindings_group_inner', 'field_bindings_flex', 'field_bindings_flex_text' ) as $key ) {
 			acf_remove_local_field( $key );
 		}
 
@@ -171,11 +194,11 @@ class Test_Blocks_Bindings extends BaseTestCase {
 	 * format values with so their filters exist.
 	 */
 	private function ensure_field_type_filters() {
-		if ( has_filter( 'acf/format_value/type=select' ) && has_filter( 'acf/format_value/type=relationship' ) ) {
+		if ( has_filter( 'acf/format_value/type=select' ) && has_filter( 'acf/format_value/type=relationship' ) && has_filter( 'acf/load_value/type=flexible_content' ) ) {
 			return;
 		}
 
-		foreach ( array( 'select', 'group', 'relationship' ) as $type ) {
+		foreach ( array( 'select', 'group', 'relationship', 'flexible_content' ) as $type ) {
 			$instance = acf_get_field_type( $type );
 			if ( $instance instanceof acf_field ) {
 				acf_register_field_type( get_class( $instance ) );
@@ -457,6 +480,25 @@ class Test_Blocks_Bindings extends BaseTestCase {
 	}
 
 	/**
+	 * Test that a field selected by key doesn't output a value the current post stores for another field of the same name.
+	 */
+	public function test_get_value_skips_value_of_another_field_with_the_same_name() {
+		$bindings = $this->register_source();
+		$block    = $this->get_block_instance();
+
+		// Meta saved by another field of the same name.
+		update_post_meta( $this->post_id, 'bindings_text', 'Private value' );
+		update_post_meta( $this->post_id, '_bindings_text', 'field_bindings_private' );
+		acf_get_store( 'values' )->reset();
+		$this->assertSame( '', $bindings->get_value( array( 'key' => 'field_bindings_text' ), $block, 'content' ) );
+
+		// Meta saved by the selected field.
+		update_field( 'field_bindings_text', 'Own value', $this->post_id );
+		acf_get_store( 'values' )->reset();
+		$this->assertSame( 'Own value', $bindings->get_value( array( 'key' => 'field_bindings_text' ), $block, 'content' ) );
+	}
+
+	/**
 	 * Test that field types without bindings support return nothing on the front end.
 	 */
 	public function test_get_value_unsupported_field_type() {
@@ -493,6 +535,40 @@ class Test_Blocks_Bindings extends BaseTestCase {
 		$this->assertSame(
 			'Original|field_bindings_text|content',
 			$bindings->get_value( array( 'key' => 'field_bindings_text' ), $block, 'content' )
+		);
+	}
+
+	/**
+	 * Test that the sub fields of a disabled Flexible Content layout cannot be bound by name.
+	 */
+	public function test_get_value_hides_sub_fields_of_disabled_layouts() {
+		update_field(
+			'field_bindings_flex',
+			array(
+				array(
+					'acf_fc_layout'          => 'row',
+					'acf_fc_layout_disabled' => 1,
+					'text'                   => 'Disabled row',
+				),
+				array(
+					'acf_fc_layout' => 'row',
+					'text'          => 'Enabled row',
+				),
+			),
+			$this->post_id
+		);
+		acf_get_store( 'values' )->reset();
+
+		$bindings = $this->register_source();
+		$block    = $this->get_block_instance();
+
+		$this->assertSame(
+			'',
+			$bindings->get_value( array( 'key' => 'bindings_flex_0_text' ), $block, 'content' )
+		);
+		$this->assertSame(
+			'Enabled row',
+			$bindings->get_value( array( 'key' => 'bindings_flex_1_text' ), $block, 'content' )
 		);
 	}
 

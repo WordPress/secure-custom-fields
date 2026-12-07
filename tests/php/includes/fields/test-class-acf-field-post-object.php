@@ -285,4 +285,36 @@ class Test_ACF_Field_Post_Object extends Abstract_ACF_Field_Test {
 		// May return null or false.
 		$this->assertEmpty( $result );
 	}
+
+	/**
+	 * Test validate_rest_value checks post IDs sent as numeric strings.
+	 */
+	public function test_validate_rest_value_checks_numeric_string_ids() {
+		$field = $this->get_field(
+			array(
+				'prefix'    => 'acf',
+				'post_type' => array( 'page' ),
+			)
+		);
+		$id    = (string) $this->related_post_ids[0];
+
+		$this->assertInstanceOf( WP_Error::class, $this->field_instance->validate_rest_value( true, $id, $field ) );
+		$this->assertInstanceOf( WP_Error::class, $this->field_instance->validate_rest_value( true, array( $id ), $field ) );
+	}
+
+	/**
+	 * Test validate_rest_value still accepts Page Link archive URLs.
+	 */
+	public function test_validate_rest_value_skips_page_link_urls() {
+		$field = $this->get_field(
+			array(
+				'type'           => 'page_link',
+				'prefix'         => 'acf',
+				'post_type'      => array( 'page' ),
+				'allow_archives' => 1,
+			)
+		);
+
+		$this->assertTrue( acf_get_field_type( 'page_link' )->validate_rest_value( true, 'https://example.com/pages/', $field ) );
+	}
 }

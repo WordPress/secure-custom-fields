@@ -42,6 +42,8 @@ if ( ! class_exists( 'acf_field_select' ) ) :
 			// ajax
 			add_action( 'wp_ajax_acf/fields/select/query', array( $this, 'ajax_query' ) );
 			add_action( 'wp_ajax_nopriv_acf/fields/select/query', array( $this, 'ajax_query' ) );
+
+			add_filter( 'acf/pre_update_value', array( $this, 'snapshot_stored_choice_values' ), 1, 4 );
 		}
 
 
@@ -587,6 +589,10 @@ if ( ! class_exists( 'acf_field_select' ) ) :
 
 			// Save custom options back to the field definition if configured.
 			if ( ! empty( $field['save_options'] ) && is_array( $value ) ) {
+				// Only persist values added by this save. Edit forms re-submit the stored
+				// value, which may have been entered by a user without the capability.
+				$new_values = $this->get_values_not_yet_stored( $value, $post_id, $field );
+
 				// Get the raw field, using the ID if present or the key otherwise (i.e. when using JSON).
 				$selector = $field['ID'] ? $field['ID'] : $field['key'];
 				$field    = acf_get_field( $selector );
@@ -596,9 +602,130 @@ if ( ! class_exists( 'acf_field_select' ) ) :
 					return $value;
 				}
 
-				$this->append_user_choices_to_field( $value, $post_id, $field );
+				$this->append_user_choices_to_field( $new_values, $post_id, $field );
 			}
 			return $value;
+		}
+
+		/**
+		 * Returns the submitted values which are not already stored on the object being
+		 * saved, i.e. the ones entered by the current user.
+		 *
+		 * Edit forms render the stored value back into the form, so a save re-submits
+		 * values which may have been entered by a user who is not allowed to change the
+		 * field's choices. Only values which are new to the object may be persisted to
+		 * the field definition on the strength of the current user's capability.
+		 *
+		 * The comparison is lenient: both sides are sanitized the way appended choices
+		 * are, whitespace is ignored (browsers drop line breaks from text inputs) and
+		 * the stored value is also compared as a browser decodes it from the rendered
+		 * `value` attribute (`esc_attr()` does not double-encode character references).
+		 *
+		 * @internal Helper for SCF's choice field types; not intended for
+		 *           external callers. Signature may change without notice.
+		 *
+		 * @since SCF 6.9.11
+		 *
+		 * @param mixed          $value   Submitted value or values.
+		 * @param integer|string $post_id The post_id of which the value will be saved.
+		 * @param array          $field   The field being saved (not the raw field, so
+		 *                                that sub field names resolve to their meta).
+		 * @return array The submitted values which are not stored yet.
+		 */
+		public function get_values_not_yet_stored( $value, $post_id, $field ) {
+			$normalize = static function ( $v ) {
+				if ( ! is_scalar( $v ) ) {
+					return '';
+				}
+				return (string) preg_replace( '/[\s\p{C}]+/u', '', sanitize_text_field( (string) $v ) );
+			};
+
+			$stored_post_id = _acf_get_stored_values_post_id( $post_id );
+			$stored_values  = array_merge(
+				acf_get_array( acf_get_metadata_by_field( $stored_post_id, $field ) ),
+				$this->get_stored_choice_values_snapshot( $post_id, $field )
+			);
+
+			$stored = array();
+			foreach ( $stored_values as $v ) {
+				if ( is_scalar( $v ) ) {
+					$stored[] = $normalize( $v );
+					$stored[] = $normalize( html_entity_decode( esc_attr( (string) $v ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+				}
+			}
+
+			return array_filter(
+				acf_get_array( $value ),
+				static function ( $v ) use ( $stored, $normalize ) {
+					return ! in_array( $normalize( wp_unslash( $v ) ), $stored, true );
+				}
+			);
+		}
+
+		/**
+		 * Returns every value stored under a field's key on an object, in all Repeater and Flexible
+		 * Content rows, as it was when the current submitted save first updated that field. Rows can
+		 * move, and each is saved before the next one is compared, so a row's own value isn't enough.
+		 *
+		 * @internal Helper for SCF's choice field types.
+		 *
+		 * @since SCF 6.9.11
+		 *
+		 * @param integer|string $post_id The post_id being saved.
+		 * @param array          $field   The field being saved.
+		 * @return array
+		 */
+		public function get_stored_choice_values_snapshot( $post_id, $field ) {
+			if ( ! _acf_is_checking_submitted_post_ids() || empty( $field['key'] ) ) {
+				return array();
+			}
+
+			$post_id   = _acf_get_stored_values_post_id( $post_id );
+			$snapshots = (array) acf_get_data( 'acf_stored_choice_values' );
+
+			if ( ! isset( $snapshots[ $post_id ][ $field['key'] ] ) ) {
+				$meta   = (array) acf_get_meta( $post_id );
+				$values = array();
+
+				foreach ( $meta as $name => $meta_value ) {
+					if ( isset( $meta[ '_' . $name ] ) && $field['key'] === $meta[ '_' . $name ] ) {
+						$values = array_merge( $values, acf_get_array( acf_maybe_unserialize( $meta_value ) ) );
+					}
+				}
+
+				$snapshots[ $post_id ][ $field['key'] ] = $values;
+				acf_set_data( 'acf_stored_choice_values', $snapshots );
+			}
+
+			return $snapshots[ $post_id ][ $field['key'] ];
+		}
+
+		/**
+		 * Records the stored values of a field that can add choices, before the submitted save writes
+		 * any of its rows. Field types can skip the comparison for some rows, but every row is updated.
+		 *
+		 * @internal
+		 *
+		 * @since SCF 6.9.11
+		 *
+		 * @param mixed          $check   The short-circuit value, returned unchanged.
+		 * @param mixed          $value   The value being updated.
+		 * @param integer|string $post_id The post_id being saved.
+		 * @param array          $field   The field being updated.
+		 * @return mixed
+		 */
+		public function snapshot_stored_choice_values( $check, $value, $post_id, $field ) {
+			$adds_choices = array(
+				'checkbox' => 'save_custom',
+				'radio'    => 'save_other_choice',
+				'select'   => 'save_options',
+			);
+
+			if ( is_array( $field ) && isset( $adds_choices[ $field['type'] ?? '' ] ) && ! empty( $field[ $adds_choices[ $field['type'] ] ] ) ) {
+				$this->get_stored_choice_values_snapshot( $post_id, $field );
+			}
+
+			return $check;
 		}
 
 		/**

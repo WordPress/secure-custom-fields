@@ -1199,6 +1199,55 @@ class Test_ACF_Admin_Options_Page extends BaseTestCase {
 	}
 
 	/**
+	 * Loading a page whose capability the user lacks is refused, even when the
+	 * page hook was registered by a lower-capability redirecting parent.
+	 */
+	public function test_admin_load_denies_user_without_page_capability() {
+		global $plugin_page;
+
+		$pages_backup             = acf_options_page()->pages;
+		acf_options_page()->pages = array();
+		acf_add_options_page(
+			array(
+				'menu_slug'  => self::PROTECTED_PAGE_SLUG,
+				'capability' => 'manage_options',
+			)
+		);
+
+		$user_id = wp_insert_user(
+			array(
+				'user_login' => 'options_contributor_' . uniqid(),
+				'user_pass'  => 'password',
+				'role'       => 'contributor',
+			)
+		);
+		wp_set_current_user( $user_id );
+		$plugin_page = self::PROTECTED_PAGE_SLUG; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restored below.
+
+		$this->add_test_filter(
+			'wp_die_handler',
+			static function () {
+				return static function () {
+					throw new RuntimeException( 'wp_die' );
+				};
+			}
+		);
+
+		$died = false;
+		try {
+			$this->options_page->admin_load();
+		} catch ( RuntimeException $e ) {
+			$died = 'wp_die' === $e->getMessage();
+		} finally {
+			$plugin_page              = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Resetting globals in tests.
+			acf_options_page()->pages = $pages_backup;
+			wp_set_current_user( 0 );
+		}
+
+		$this->assertTrue( $died, 'admin_load() should not load a page the user cannot access.' );
+	}
+
+	/**
 	 * Ensures field types needed by these fixtures have active hooks.
 	 */
 	private function ensure_field_types() {

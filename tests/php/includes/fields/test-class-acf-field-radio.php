@@ -183,6 +183,60 @@ class Test_ACF_Field_Radio extends Abstract_ACF_Field_Test {
 	}
 
 	/**
+	 * Test update_value with save_other_choice does not persist a value already stored on the
+	 * object, which the edit form re-submits, but does persist a value added by the current user.
+	 */
+	public function test_update_value_save_other_choice_skips_stored_value() {
+		$admin_id = wp_insert_user(
+			array(
+				'user_login' => 'radio_admin_user',
+				'user_pass'  => 'password',
+				'user_email' => 'radio_admin@example.com',
+				'role'       => 'administrator',
+			)
+		);
+		wp_set_current_user( $admin_id );
+
+		$field       = $this->get_field(
+			array(
+				'other_choice'      => 1,
+				'save_other_choice' => 1,
+			)
+		);
+		$field['ID'] = wp_insert_post(
+			array(
+				'post_title'  => $field['label'],
+				'post_name'   => $field['key'],
+				'post_type'   => 'acf-field',
+				'post_status' => 'publish',
+			)
+		);
+		// update_value reloads the raw field by ID; serve it from the store, as WorDBless stores post_content slashed.
+		acf_get_store( 'fields' )->set( $field['key'], $field )->alias( $field['key'], $field['ID'], $field['name'] );
+		update_post_meta( $this->post_id, $field['name'], 'planted' );
+
+		$captured = null;
+		add_filter(
+			'acf/update_field',
+			function ( $field ) use ( &$captured ) {
+				$captured = $field;
+				return $field;
+			}
+		);
+
+		$result = $this->field_instance->update_value( 'planted', $this->post_id, $field );
+		$this->assertSame( 'planted', $result, 'The submitted value should still be saved' );
+		$this->assertNull( $captured, 'A value already stored on the object should not be appended' );
+
+		$result = $this->field_instance->update_value( 'purple', $this->post_id, $field );
+		wp_set_current_user( 0 );
+
+		$this->assertSame( 'purple', $result );
+		$this->assertIsArray( $captured, 'A value added by the current user should be appended' );
+		$this->assertArrayHasKey( 'purple', $captured['choices'] );
+	}
+
+	/**
 	 * Test format_value with unknown choice returns value.
 	 */
 	public function test_format_value_unknown_choice() {

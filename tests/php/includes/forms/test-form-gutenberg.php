@@ -21,10 +21,12 @@ class Test_Form_Gutenberg extends BaseTestCase {
 	public function tearDown(): void {
 		parent::tearDown();
 
-		// Reset global $current_screen to prevent polluting other tests.
-		global $current_screen;
+		// Reset global $current_screen and $pagenow to prevent polluting other tests.
+		global $current_screen, $pagenow;
 		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Resetting globals in test tearDown.
 		$current_screen = null;
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Resetting globals in test tearDown.
+		$pagenow = null;
 	}
 
 	/**
@@ -70,6 +72,8 @@ class Test_Form_Gutenberg extends BaseTestCase {
 		acf_add_validation_error( 'test_field', 'Test error' );
 
 		// Simulate meta-box-loader request.
+		global $pagenow;
+		$pagenow                 = 'post.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test requires setting global.
 		$_GET['meta-box-loader'] = '1';
 
 		$form_gutenberg->acf_validate_save_post();
@@ -80,6 +84,34 @@ class Test_Form_Gutenberg extends BaseTestCase {
 
 		// Cleanup.
 		unset( $_GET['meta-box-loader'] );
+	}
+
+	/**
+	 * Test acf_validate_save_post keeps errors when meta-box-loader is passed to another screen.
+	 */
+	public function test_acf_validate_save_post_keeps_errors_for_meta_box_loader_outside_post_screen() {
+		$form_gutenberg = new ACF_Form_Gutenberg();
+
+		// Clear previous errors.
+		acf_reset_validation_errors();
+
+		// Add a validation error.
+		acf_add_validation_error( 'test_field', 'Test error' );
+
+		// Simulate a profile save with the meta-box-loader argument.
+		global $pagenow;
+		$pagenow                 = 'profile.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test requires setting global.
+		$_GET['meta-box-loader'] = '1';
+
+		$form_gutenberg->acf_validate_save_post();
+
+		// Errors should remain.
+		$errors = acf_get_validation_errors();
+		$this->assertNotEmpty( $errors, 'Validation errors should remain outside post.php' );
+
+		// Cleanup.
+		unset( $_GET['meta-box-loader'] );
+		acf_reset_validation_errors();
 	}
 
 	/**
@@ -354,6 +386,9 @@ class Test_Form_Gutenberg extends BaseTestCase {
 		// Clear and add a validation error.
 		acf_reset_validation_errors();
 		acf_add_validation_error( 'test_field', 'Test error' );
+
+		global $pagenow;
+		$pagenow = 'post.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test requires setting global.
 
 		if ( null === $value ) {
 			unset( $_GET['meta-box-loader'] );
