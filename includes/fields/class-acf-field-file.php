@@ -103,7 +103,13 @@ if ( ! class_exists( 'acf_field_file' ) ) :
 			// has value?
 			if ( $field['value'] ) {
 				$attachment = acf_get_attachment( $field['value'] );
-				if ( $attachment ) {
+				if ( $attachment && ! acf_current_user_can_read_post( $attachment['ID'], $field ) ) {
+
+					// Keep the value so it's saved again, without showing the file.
+					$div['class'] .= ' has-value';
+					$o['icon']     = wp_mime_type_icon( 'default' );
+					$o['title']    = acf_get_restricted_post_title();
+				} elseif ( $attachment ) {
 
 					// has value
 					$div['class'] .= ' has-value';
@@ -366,8 +372,11 @@ if ( ! class_exists( 'acf_field_file' ) ) :
 				return $value;
 			}
 
-			// Parse value for id.
-			$attachment_id = acf_idval( $value );
+			// Parse value for id, and drop a newly selected file the user can't read.
+			$attachment_id = acf_remove_disallowed_post_ids( acf_idval( $value ), $post_id, $field );
+			if ( ! $attachment_id ) {
+				return $attachment_id;
+			}
 
 			// Connect attachment to post.
 			acf_connect_attachment_to_post( $attachment_id, $post_id );

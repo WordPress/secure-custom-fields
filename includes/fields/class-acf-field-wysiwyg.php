@@ -386,9 +386,14 @@ if ( ! class_exists( 'acf_field_wysiwyg' ) ) :
 		 * @return mixed   $value       The modified value
 		 */
 		public function format_value( $value, $post_id, $field, $escape_html ) {
-			// Bail early if no value or not a string.
-			if ( empty( $value ) || ! is_string( $value ) ) {
+			// Bail early if no value.
+			if ( empty( $value ) ) {
 				return $value;
+			}
+
+			// A non-string value can't run through acf_the_content (where escaping is hooked), so escape it directly.
+			if ( ! is_string( $value ) ) {
+				return $escape_html ? map_deep( $value, 'acf_esc_html' ) : $value;
 			}
 
 			if ( $escape_html ) {

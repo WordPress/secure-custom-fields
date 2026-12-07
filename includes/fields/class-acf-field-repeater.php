@@ -486,16 +486,14 @@ if ( ! class_exists( 'acf_field_repeater' ) ) :
 				// loop rows
 				foreach ( $value as $i => $row ) {
 
-					// Skip rows that were deleted in paginated repeaters.
-					if ( false !== strpos( $i, '_deleted' ) ) {
-						continue;
-					}
-
 					// loop sub fields
 					foreach ( $field['sub_fields'] as $sub_field ) {
 
-						// vars
+						// vars (accept the same inputs as update_row: sub field key, then name)
 						$k = $sub_field['key'];
+						if ( ! isset( $row[ $k ] ) && isset( $row[ $sub_field['name'] ] ) ) {
+							$k = $sub_field['name'];
+						}
 
 						// test sub field exists
 						if ( ! isset( $row[ $k ] ) ) {
@@ -1091,7 +1089,13 @@ if ( ! class_exists( 'acf_field_repeater' ) ) :
 				)
 			);
 
-			if ( ! acf_verify_ajax( $args['nonce'], $args['field_key'], true, 'repeater' ) ) {
+			// The nonce is bound to the object the field was rendered for, so it can't load rows from another one.
+			$field_key = is_string( $args['field_key'] ) ? $args['field_key'] : '';
+			$field     = acf_is_field_key( $field_key ) ? acf_get_field( $field_key ) : false;
+			$bound_id  = is_scalar( $args['post_id'] ) ? (string) $args['post_id'] : '';
+			$action    = _acf_get_field_object_nonce_action( 'repeater', $field_key, $bound_id );
+
+			if ( empty( $field['type'] ) || 'repeater' !== $field['type'] || ! acf_verify_ajax( $args['nonce'], $action ) ) {
 				$error = array( 'error' => __( 'Invalid nonce.', 'secure-custom-fields' ) );
 				wp_send_json_error( $error, 401 );
 			}

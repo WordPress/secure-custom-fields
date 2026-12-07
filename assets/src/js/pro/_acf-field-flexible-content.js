@@ -106,7 +106,7 @@
 					// badge
 					$a.append(
 						'<span class="badge" title="' +
-							title +
+							acf.escAttr( title ) +
 							'">' +
 							required +
 							'</span>'

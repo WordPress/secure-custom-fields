@@ -262,7 +262,7 @@
 				'<input type="hidden" value="' +
 					escapedId +
 					'" name="' +
-					this.getInputName() +
+					acf.escAttr( this.getInputName() ) +
 					'[]">',
 				'<div class="margin" title="">',
 				'<div class="thumbnail">',

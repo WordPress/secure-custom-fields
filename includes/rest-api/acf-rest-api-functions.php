@@ -101,6 +101,24 @@ function scf_rest_sanitize_user_sub_fields( $formatted_value, $raw_value, $sub_f
 }
 
 /**
+ * Returns the sub fields of the layout a Flexible Content row was saved with.
+ *
+ * Resolves the layout the way the field formats the row: by the stored layout
+ * name, with the last layout winning when names repeat.
+ *
+ * @since SCF 6.9.11
+ *
+ * @param array $field   The Flexible Content field array.
+ * @param array $raw_row The raw row value.
+ * @return array|null The layout's sub fields, or null when the row's layout isn't defined.
+ */
+function scf_rest_get_flexible_content_row_sub_fields( $field, $raw_row ) {
+	$layouts = array_column( $field['layouts'] ?? array(), 'sub_fields', 'name' );
+
+	return $layouts[ $raw_row['acf_fc_layout'] ?? '' ] ?? null;
+}
+
+/**
  * Replaces formatted User field data with REST-safe values based on the field definition.
  *
  * @param mixed $formatted_value The formatted field value.
@@ -168,25 +186,21 @@ function scf_rest_sanitize_user_data( $formatted_value, $raw_value, $field ) {
 	if ( 'flexible_content' === $field['type'] ) {
 		$raw_value = is_array( $raw_value ) ? $raw_value : array();
 
-		// Resolve each row's layout the way the field formats it: by the stored
-		// layout name, with the last layout winning when names repeat.
-		$layouts = array_column( $field['layouts'] ?? array(), 'sub_fields', 'name' );
-
 		foreach ( $formatted_value as $row_index => $formatted_row ) {
 			if ( ! is_array( $formatted_row ) ) {
 				continue;
 			}
 
-			$raw_row     = array_key_exists( $row_index, $raw_value ) && is_array( $raw_value[ $row_index ] )
+			$raw_row    = array_key_exists( $row_index, $raw_value ) && is_array( $raw_value[ $row_index ] )
 				? $raw_value[ $row_index ]
 				: array();
-			$layout_name = $raw_row['acf_fc_layout'] ?? '';
+			$sub_fields = scf_rest_get_flexible_content_row_sub_fields( $field, $raw_row );
 
-			if ( isset( $layouts[ $layout_name ] ) ) {
+			if ( null !== $sub_fields ) {
 				$formatted_value[ $row_index ] = scf_rest_sanitize_user_sub_fields(
 					$formatted_row,
 					$raw_row,
-					$layouts[ $layout_name ],
+					$sub_fields,
 					'_name'
 				);
 			}
@@ -330,23 +344,18 @@ function acf_rest_sanitize_reference_data( $formatted_value, $raw_value, $field 
 				continue;
 			}
 
-			$raw_row     = array_key_exists( $row_index, $raw_value ) && is_array( $raw_value[ $row_index ] )
+			$raw_row    = array_key_exists( $row_index, $raw_value ) && is_array( $raw_value[ $row_index ] )
 				? $raw_value[ $row_index ]
 				: array();
-			$layout_name = $formatted_row['acf_fc_layout'] ?? $raw_row['acf_fc_layout'] ?? '';
+			$sub_fields = scf_rest_get_flexible_content_row_sub_fields( $field, $raw_row );
 
-			foreach ( $field['layouts'] ?? array() as $layout ) {
-				if ( ! isset( $layout['name'] ) || $layout_name !== $layout['name'] ) {
-					continue;
-				}
-
+			if ( null !== $sub_fields ) {
 				$formatted_value[ $row_index ] = acf_rest_sanitize_reference_sub_fields(
 					$formatted_row,
 					$raw_row,
-					$layout['sub_fields'] ?? array(),
+					$sub_fields,
 					'_name'
 				);
-				break;
 			}
 		}
 	}
@@ -643,7 +652,12 @@ acf_add_filter_variations( 'acf/rest/format_value_for_rest', array( 'type', 'nam
  * `acf/rest/format_value_for_rest` so the sanitizer only runs for field types
  * that can carry reference data (either directly or via containers).
  *
+ * In other formats, only Image and File fields are reduced, because they
+ * follow their return format there. Containers format each subfield through
+ * {@see acf_format_value_for_rest()}, so nested fields reach this filter too.
+ *
  * @since SCF 6.9.6
+ * @since SCF 6.9.11 Image and File fields are reduced in every format.
  *
  * @param mixed          $value_formatted The formatted field value.
  * @param string|integer $post_id         The post ID of the current object.
@@ -655,8 +669,22 @@ acf_add_filter_variations( 'acf/rest/format_value_for_rest', array( 'type', 'nam
 function acf_rest_apply_reference_sanitizer( $value_formatted, $post_id, $field, $value, $format ) {
 	unset( $post_id );
 
-	if ( 'standard' !== $format || empty( $field['type'] ) ) {
+	if ( empty( $field['type'] ) ) {
 		return $value_formatted;
+	}
+
+	if ( 'standard' !== $format ) {
+		if ( ! in_array( $field['type'], array( 'image', 'file' ), true ) ) {
+			return $value_formatted;
+		}
+
+		// Media the user can read keeps its return format, even when its post type isn't shown in the REST API.
+		$attachment_id = (int) acf_idval( $value );
+		if ( $attachment_id > 0 && acf_current_user_can_read_post( $attachment_id, $field ) ) {
+			return $value_formatted;
+		}
+
+		return acf_rest_reduce_reference( $value_formatted, $value, $field );
 	}
 
 	$reducible_types = array_merge(

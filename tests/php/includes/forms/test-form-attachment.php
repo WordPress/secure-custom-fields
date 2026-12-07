@@ -116,6 +116,100 @@ class Test_Form_Attachment extends BaseTestCase {
 	}
 
 	/**
+	 * Test edit_attachment only renders the fields, and their stored values, for users who can edit the attachment.
+	 */
+	public function test_edit_attachment_requires_edit_post_capability() {
+		acf_include( 'includes/fields/class-acf-field-text.php' );
+		if ( ! acf_get_field_type( 'text' ) || ! has_action( 'acf/render_field/type=text' ) ) {
+			// Hooks are reset between tests, so re-register the field type if an earlier test lost its hooks.
+			acf_register_field_type( 'acf_field_text' );
+		}
+
+		acf_include( 'includes/locations/class-acf-location-attachment.php' );
+		if ( ! acf_get_location_type( 'attachment' ) ) {
+			acf_register_location_type( 'ACF_Location_Attachment' );
+		}
+
+		acf_add_local_field_group(
+			array(
+				'key'      => 'group_test_form_attachment_cap',
+				'title'    => 'Attachment Cap',
+				'fields'   => array(
+					array(
+						'key'   => 'field_test_form_attachment_cap',
+						'name'  => 'test_form_attachment_cap',
+						'label' => 'Licence note',
+						'type'  => 'text',
+					),
+				),
+				'location' => array(
+					array(
+						array(
+							'param'    => 'attachment',
+							'operator' => '==',
+							'value'    => 'all',
+						),
+					),
+				),
+			)
+		);
+
+		$admin_id  = wp_insert_user(
+			array(
+				'user_login' => 'form_attachment_admin_' . uniqid(),
+				'user_pass'  => 'password',
+				'user_email' => 'form-attachment-admin-' . uniqid() . '@example.com',
+				'role'       => 'administrator',
+			)
+		);
+		$author_id = wp_insert_user(
+			array(
+				'user_login' => 'form_attachment_author_' . uniqid(),
+				'user_pass'  => 'password',
+				'user_email' => 'form-attachment-author-' . uniqid() . '@example.com',
+				'role'       => 'author',
+			)
+		);
+
+		$attachment_id = wp_insert_attachment(
+			array(
+				'post_title'     => 'Attachment Cap',
+				'post_status'    => 'inherit',
+				'post_mime_type' => 'image/jpeg',
+				'post_author'    => $admin_id,
+			),
+			'/tmp/test-form-attachment-cap.jpg'
+		);
+		update_post_meta( $attachment_id, 'test_form_attachment_cap', 'secret licence note' );
+		update_post_meta( $attachment_id, '_test_form_attachment_cap', 'field_test_form_attachment_cap' );
+
+		$post            = get_post( $attachment_id );
+		$form_attachment = new acf_form_attachment();
+		$form_fields     = array(
+			'existing_field' => array(
+				'label' => 'Existing',
+				'input' => 'text',
+			),
+		);
+
+		wp_set_current_user( $author_id );
+		$denied = $form_attachment->edit_attachment( $form_fields, $post );
+
+		wp_set_current_user( $admin_id );
+		$allowed = $form_attachment->edit_attachment( $form_fields, $post );
+
+		wp_set_current_user( 0 );
+		acf_remove_local_field_group( 'group_test_form_attachment_cap' );
+		wp_delete_attachment( $attachment_id, true );
+		wp_delete_user( $author_id );
+		wp_delete_user( $admin_id );
+
+		$this->assertSame( $form_fields, $denied, 'Should not render fields for users who cannot edit the attachment' );
+		$this->assertArrayHasKey( 'acf-form-data', $allowed, 'Should render fields for users who can edit the attachment' );
+		$this->assertStringContainsString( 'secret licence note', $allowed['acf-form-data']['html'], 'Should render the stored value for users who can edit the attachment' );
+	}
+
+	/**
 	 * Test save_attachment returns post when nonce fails.
 	 */
 	public function test_save_attachment_returns_post_when_nonce_fails() {

@@ -89,7 +89,7 @@
 		onClickAdd: function ( e, $el ) {
 			var html =
 				'<li><input class="acf-checkbox-custom" type="checkbox" checked="checked" /><input type="text" name="' +
-				this.getInputName() +
+				acf.escAttr( this.getInputName() ) +
 				'[]" /></li>';
 			$el.parent( 'li' ).before( html );
 			$el.parent( 'li' )

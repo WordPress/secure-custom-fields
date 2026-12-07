@@ -177,6 +177,117 @@ class Test_ACF_Field_Checkbox extends Abstract_ACF_Field_Test {
 	}
 
 	/**
+	 * Test update_value with save_custom only persists custom values added by the current user,
+	 * not values already stored on the object which the edit form re-submits.
+	 */
+	public function test_update_value_save_custom_skips_stored_values() {
+		$admin_id = wp_insert_user(
+			array(
+				'user_login' => 'checkbox_admin_user',
+				'user_pass'  => 'password',
+				'user_email' => 'checkbox_admin@example.com',
+				'role'       => 'administrator',
+			)
+		);
+		wp_set_current_user( $admin_id );
+
+		$field       = $this->get_field(
+			array(
+				'allow_custom' => 1,
+				'save_custom'  => 1,
+			)
+		);
+		$field['ID'] = wp_insert_post(
+			array(
+				'post_title'  => $field['label'],
+				'post_name'   => $field['key'],
+				'post_type'   => 'acf-field',
+				'post_status' => 'publish',
+			)
+		);
+		// update_value reloads the raw field by ID; serve it from the store, as WorDBless stores post_content slashed.
+		acf_get_store( 'fields' )->set( $field['key'], $field )->alias( $field['key'], $field['ID'], $field['name'] );
+		update_post_meta( $this->post_id, $field['name'], array( 'red', 'planted' ) );
+
+		$captured = null;
+		add_filter(
+			'acf/update_field',
+			function ( $field ) use ( &$captured ) {
+				$captured = $field;
+				return $field;
+			}
+		);
+
+		$result = $this->field_instance->update_value( array( 'red', 'planted', 'purple' ), $this->post_id, $field );
+
+		wp_set_current_user( 0 );
+
+		$this->assertSame( array( 'red', 'planted', 'purple' ), $result, 'The submitted value should still be saved as-is' );
+		$this->assertIsArray( $captured, 'A value added by the current user should be appended' );
+		$this->assertArrayHasKey( 'purple', $captured['choices'] );
+		$this->assertArrayNotHasKey( 'planted', $captured['choices'], 'A value already stored on the object should not be appended' );
+	}
+
+	/**
+	 * Test update_value with save_custom compares a revision's values with its parent post,
+	 * which holds the stored values, so stored values aren't appended when saving a revision.
+	 */
+	public function test_update_value_save_custom_skips_values_stored_on_revision_parent() {
+		$admin_id = wp_insert_user(
+			array(
+				'user_login' => 'checkbox_revision_admin',
+				'user_pass'  => 'password',
+				'user_email' => 'checkbox_revision_admin@example.com',
+				'role'       => 'administrator',
+			)
+		);
+		wp_set_current_user( $admin_id );
+
+		$field       = $this->get_field(
+			array(
+				'allow_custom' => 1,
+				'save_custom'  => 1,
+			)
+		);
+		$field['ID'] = wp_insert_post(
+			array(
+				'post_title'  => $field['label'],
+				'post_name'   => $field['key'],
+				'post_type'   => 'acf-field',
+				'post_status' => 'publish',
+			)
+		);
+		acf_get_store( 'fields' )->set( $field['key'], $field )->alias( $field['key'], $field['ID'], $field['name'] );
+		update_post_meta( $this->post_id, $field['name'], array( 'red', 'planted' ) );
+
+		$revision_id = wp_insert_post(
+			array(
+				'post_type'   => 'revision',
+				'post_status' => 'inherit',
+				'post_parent' => $this->post_id,
+				'post_name'   => "{$this->post_id}-revision-v1",
+			)
+		);
+
+		$captured = null;
+		add_filter(
+			'acf/update_field',
+			function ( $field ) use ( &$captured ) {
+				$captured = $field;
+				return $field;
+			}
+		);
+
+		$this->field_instance->update_value( array( 'red', 'planted', 'purple' ), $revision_id, $field );
+
+		wp_set_current_user( 0 );
+
+		$this->assertIsArray( $captured, 'A value added by the current user should be appended' );
+		$this->assertArrayHasKey( 'purple', $captured['choices'] );
+		$this->assertArrayNotHasKey( 'planted', $captured['choices'], 'A value stored on the parent post should not be appended' );
+	}
+
+	/**
 	 * Test validate_value with valid selection.
 	 */
 	public function test_validate_value_valid() {

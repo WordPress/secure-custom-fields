@@ -6,6 +6,7 @@ import {
 	getSCFFields,
 	resolveImageAttribute,
 	processFieldBinding,
+	sanitizeBindingValue,
 	formatFieldLabel,
 	getFieldLabel,
 } from '../../../assets/src/js/bindings/field-processing';
@@ -204,6 +205,26 @@ describe( 'Field Processing Utils', () => {
 			).toBe( expected );
 		} );
 
+		// Only an image field's attachment ID may be bound to id
+		it.each( [
+			[ 'text', '../users?_method=POST&roles=administrator', '' ],
+			[ 'text', '12/../../users', '' ],
+			[ 'text', '12', '' ],
+			[ 'number', 12, '' ],
+			[ 'checkbox', [ '1', '2' ], '' ],
+			[ 'image', { id: '../users' }, '' ],
+			[ 'image', { id: 12 }, 12 ],
+			[ 'image', { ID: '12' }, 12 ],
+		] )(
+			'should only bind an image attachment ID to id (%s field, %j)',
+			( type, value, expected ) => {
+				const fields = { f: { type, formatted_value: value } };
+				expect(
+					processFieldBinding( 'id', { key: 'f' }, fields )
+				).toBe( expected );
+			}
+		);
+
 		// Test empty/missing returns
 		it.each( [
 			[ 'missing field', { key: 'nonexistent' }, scfFields ],
@@ -241,6 +262,114 @@ describe( 'Field Processing Utils', () => {
 			],
 		] )( 'should return empty string for %s', ( _desc, args, fields ) => {
 			expect( processFieldBinding( 'content', args, fields ) ).toBe( '' );
+		} );
+
+		// Values bound to rich text attributes are rendered as HTML by the editor
+		it.each( [
+			[ 'text', '<iframe src="javascript:alert(1)">x</iframe>' ],
+			[ 'textarea', '<img src="x" onerror="alert(1)">' ],
+			[ 'email', '<a href="javascript:alert(1)">x</a>' ],
+			[ 'number', '<script>alert(1)</script>' ],
+			[ 'checkbox', [ '<script>alert(1)</script>', 'b' ] ],
+		] )(
+			'should strip unsafe markup from %s field bound to rich text',
+			( type, value ) => {
+				const fields = { f: { type, formatted_value: value } };
+				[ 'content', 'text', 'caption' ].forEach( ( attribute ) => {
+					const result = processFieldBinding(
+						attribute,
+						{ key: 'f' },
+						fields
+					);
+					expect( result ).not.toMatch(
+						/<iframe|<script|javascript:|onerror/
+					);
+				} );
+			}
+		);
+
+		it( 'should keep safe markup in values bound to rich text', () => {
+			const fields = {
+				f: {
+					type: 'textarea',
+					formatted_value: '<strong>Bold</strong> &amp; <em>em</em>',
+				},
+			};
+			expect(
+				processFieldBinding( 'content', { key: 'f' }, fields )
+			).toBe( '<strong>Bold</strong> &amp; <em>em</em>' );
+		} );
+
+		it( 'should not HTML-encode values bound to plain attributes', () => {
+			const url = 'https://example.com/?a=1&b=2';
+			const fields = {
+				u: { type: 'url', formatted_value: url },
+				t: { type: 'text', formatted_value: 'Tom & Jerry' },
+				i: {
+					type: 'image',
+					formatted_value: { url, alt: 'A & B', title: '<T>' },
+				},
+			};
+			expect( processFieldBinding( 'url', { key: 'u' }, fields ) ).toBe(
+				url
+			);
+			expect( processFieldBinding( 'title', { key: 't' }, fields ) ).toBe(
+				'Tom & Jerry'
+			);
+			expect( processFieldBinding( 'url', { key: 'i' }, fields ) ).toBe(
+				url
+			);
+			expect( processFieldBinding( 'alt', { key: 'i' }, fields ) ).toBe(
+				'A & B'
+			);
+			expect( processFieldBinding( 'title', { key: 'i' }, fields ) ).toBe(
+				'<T>'
+			);
+		} );
+	} );
+
+	describe( 'sanitizeBindingValue', () => {
+		it( 'should sanitize unknown attributes as rich text', () => {
+			expect(
+				sanitizeBindingValue( 'custom', '<script>x</script>ok' )
+			).toBe( 'ok' );
+		} );
+
+		it( 'should leave non-string values untouched', () => {
+			expect( sanitizeBindingValue( 'content', 5 ) ).toBe( 5 );
+			expect( sanitizeBindingValue( 'content', null ) ).toBe( null );
+		} );
+
+		it( 'should keep link targets and inline styles the front end keeps', () => {
+			const value =
+				'<a href="https://example.com" target="_blank" rel="noopener">x</a>' +
+				'<mark style="color:#cf2e2e" class="has-inline-color">red</mark>';
+			expect( sanitizeBindingValue( 'content', value ) ).toBe( value );
+		} );
+
+		it( 'should strip style and form elements', () => {
+			expect(
+				sanitizeBindingValue(
+					'content',
+					'<style>body{display:none}</style><form><input></form>ok'
+				)
+			).toBe( '<input>ok' );
+		} );
+
+		it( 'should escape all markup when DOMPurify is not supported', () => {
+			jest.isolateModules( () => {
+				jest.doMock( 'dompurify', () => ( {
+					isSupported: false,
+					sanitize: ( value ) => value,
+				} ) );
+				const {
+					sanitizeBindingValue: sanitize,
+				} = require( '../../../assets/src/js/bindings/field-processing' );
+				expect(
+					sanitize( 'content', '<img src=x onerror=alert(1)>' )
+				).toBe( '&lt;img src=x onerror=alert(1)>' );
+			} );
+			jest.dontMock( 'dompurify' );
 		} );
 	} );
 

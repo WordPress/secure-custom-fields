@@ -1192,6 +1192,11 @@ if ( ! class_exists( 'acf_field_clone' ) ) :
 				$sub_field = $field['sub_fields'][ $i ];
 				$k         = $sub_field['key'];
 
+				// accept the same inputs as update_value: key, then name
+				if ( ! isset( $value[ $k ] ) && isset( $value[ $sub_field['_name'] ] ) ) {
+					$k = $sub_field['_name'];
+				}
+
 				// bail early if value not set (conditional logic?)
 				if ( ! isset( $value[ $k ] ) ) {
 					continue;

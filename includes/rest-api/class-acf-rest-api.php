@@ -601,21 +601,48 @@ class ACF_Rest_Api {
 				$data = wp_kses_post_deep( $data );
 			}
 
+			// Find the field matching each incoming field name. validate_rest_arg() looks fields up by name only, so
+			// validate each value again against the field it is saved to, such as a mapped key or a seamless clone.
+			$updates = array();
+			foreach ( $data as $param => $value ) {
+				$field_name = $param;
+
+				// If the field name has a key explicitly mapped to it, use the field key to find the field.
+				if ( isset( $field_key_map[ $field_name ] ) ) {
+					$field_name = $field_key_map[ $field_name ];
+				}
+
+				$field = acf_search_fields( $field_name, $all_fields );
+				if ( ! $field ) {
+					continue;
+				}
+
+				// The request schema only checked values sent under the field's own name.
+				if ( $param !== $field['name'] ) {
+					$valid = rest_validate_value_from_schema( $value, acf_get_field_rest_schema( $field ), $param );
+					if ( is_wp_error( $valid ) ) {
+						$valid->add_data( array( 'status' => 400 ) );
+						return $valid;
+					}
+				}
+
+				/** This filter is documented in includes/rest-api/class-acf-rest-api.php */
+				$valid = apply_filters( 'acf/validate_rest_value/type=' . $field['type'], true, $value, $field );
+				if ( true !== $valid ) {
+					/* translators: %s: field name */
+					$message = is_wp_error( $valid ) ? $valid->get_error_message() : sprintf( __( '%s is not valid.', 'secure-custom-fields' ), $param );
+
+					// Field validators don't set a status, so the REST server would answer 500.
+					return new WP_Error( 'rest_invalid_param', $message, array( 'status' => 400 ) );
+				}
+
+				$updates[] = array( $value, $field );
+			}
+
 			_acf_save_submitted_values(
-				function () use ( $data, $field_key_map, $all_fields, $post_id ) {
-					// Loop through the inbound data payload, find the field matching the incoming field name, and
-					// update the field.
-					foreach ( $data as $field_name => $value ) {
-
-						// If the field name has a key explicitly mapped to it, use the field key to find the field.
-						if ( isset( $field_key_map[ $field_name ] ) ) {
-							$field_name = $field_key_map[ $field_name ];
-						}
-
-						$field = acf_search_fields( $field_name, $all_fields );
-						if ( $field ) {
-							acf_update_value( $value, $post_id, $field );
-						}
+				function () use ( $updates, $post_id ) {
+					foreach ( $updates as list( $value, $field ) ) {
+						acf_update_value( $value, $post_id, $field );
 					}
 				}
 			);

@@ -171,9 +171,10 @@ if ( ! class_exists( 'ACF_Form_Gutenberg' ) ) :
 		 * @return  void
 		 */
 		function acf_validate_save_post() {
+			global $pagenow;
 
-			// Check if current request came from Gutenberg.
-			if ( isset( $_GET['meta-box-loader'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified elsewhere.
+			// Check if current request came from Gutenberg, which only posts its metaboxes to post.php.
+			if ( 'post.php' === $pagenow && isset( $_GET['meta-box-loader'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified elsewhere.
 				acf_reset_validation_errors();
 			}
 		}

@@ -2077,6 +2077,7 @@ function acf_get_post_title( $post = 0, $is_search = false ) {
  * REST API, because these fields can reference any post type in the editor.
  *
  * @since ACF 6.8.11
+ * @since SCF 6.9.11 Attachments can also be read by users who can read the post they're attached to.
  *
  * @param integer|WP_User $user  The user ID or object. 0 for visitors who aren't logged in.
  * @param integer|WP_Post $post  The post ID or object.
@@ -2098,6 +2099,11 @@ function acf_user_can_read_post( $user, $post, $field = array() ) {
 		$can_read = 'publish' === get_post_status( $post )
 			|| is_post_publicly_viewable( $post )
 			|| user_can( $user, 'read_post', $post->ID );
+	}
+
+	// Attachments can also be read by users who can read the post they're attached to, as in Gallery's AJAX check.
+	if ( ! $can_read && $post && 'attachment' === $post->post_type && 'inherit' === $post->post_status && $post->post_parent > 0 && get_post( $post->post_parent ) ) {
+		$can_read = user_can( $user, 'read_post', $post->post_parent );
 	}
 
 	/**
@@ -2232,10 +2238,12 @@ function _acf_is_checking_submitted_post_ids() {
 }
 
 /**
- * The internal ACF function to return whether a field is, or contains, a Relationship, Post Object or
- * Page Link field, at any depth inside Repeater, Group, Clone and Flexible Content fields.
+ * The internal ACF function to return whether a field is, or contains, a Relationship, Post Object,
+ * Page Link, File, Image or Gallery field, at any depth inside Repeater, Group, Clone and Flexible Content
+ * fields.
  *
  * @since ACF 6.8.11
+ * @since SCF 6.9.11 Also matches File, Image and Gallery fields.
  *
  * @param array $field The field array.
  * @return boolean
@@ -2249,7 +2257,7 @@ function _acf_field_has_relational_fields( $field ) {
 		return $cache[ $key ];
 	}
 
-	$has_relational = in_array( $field['type'] ?? '', array( 'relationship', 'post_object', 'page_link' ), true );
+	$has_relational = in_array( $field['type'] ?? '', array( 'relationship', 'post_object', 'page_link', 'file', 'image', 'gallery' ), true );
 	$children       = acf_get_array( $field['sub_fields'] ?? array() );
 
 	foreach ( acf_get_array( $field['layouts'] ?? array() ) as $layout ) {
@@ -2315,7 +2323,7 @@ function _acf_get_stored_post_ids_snapshot( $post_id ) {
 
 			if ( ! isset( $relational[ $field_key ] ) ) {
 				$field                    = acf_get_field( $field_key );
-				$relational[ $field_key ] = $field && in_array( $field['type'], array( 'relationship', 'post_object', 'page_link' ), true );
+				$relational[ $field_key ] = $field && in_array( $field['type'], array( 'relationship', 'post_object', 'page_link', 'file', 'image', 'gallery' ), true );
 			}
 
 			if ( ! $relational[ $field_key ] ) {
@@ -2469,6 +2477,78 @@ function acf_remove_disallowed_post_ids( $value, $post_id, $field ) {
 
 	return acf_is_sequential_array( $value ) ? array_values( $value ) : $value;
 }
+
+/**
+ * Shows a validation error when a File, Image or Gallery field is submitted with media the user can't
+ * read, instead of saving the field without it and no notice.
+ *
+ * Only a hint: acf_remove_disallowed_post_ids() still drops that media when the value is saved. Media
+ * already stored in the field passes, as it does there. Only inputs named `acf[...]` are checked, as they
+ * save to the object in `_acf_post_id`; other forms, such as nav menu items, save each value elsewhere.
+ *
+ * @since SCF 6.9.11
+ *
+ * @param boolean|string $valid The current validity, or an error message.
+ * @param mixed          $value The submitted value.
+ * @param array          $field The field array.
+ * @param string         $input The input element's name attribute.
+ * @return boolean|string
+ */
+function scf_validate_readable_attachments( $valid, $value, $field, $input ) {
+	if ( true !== $valid || empty( $value ) || ! in_array( $field['type'], array( 'file', 'image', 'gallery' ), true ) || 0 !== strpos( $input, 'acf[' ) ) {
+		return $valid;
+	}
+
+	// Only check objects the user can edit, so the result can't tell anyone what another object stores.
+	$post_id = scf_get_validated_post_id();
+	if ( '' === $post_id || ! acf_current_user_can_edit_in_context( acf_decode_post_id( $post_id ) ) ) {
+		return $valid;
+	}
+
+	// The save-time check only runs while saving submitted values.
+	$ids     = array_values( array_filter( array_map( 'acf_idval', acf_get_array( $value ) ) ) );
+	$allowed = _acf_save_submitted_values(
+		static function () use ( $ids, $post_id, $field ) {
+			return acf_remove_disallowed_post_ids( $ids, $post_id, $field );
+		}
+	);
+
+	if ( count( $allowed ) === count( $ids ) ) {
+		return $valid;
+	}
+
+	return __( 'You do not have permission to use the selected media.', 'secure-custom-fields' );
+}
+add_filter( 'acf/validate_value', 'scf_validate_readable_attachments', 10, 4 );
+
+/**
+ * Returns the ACF post ID of the object a submitted form saves to, from its `_acf_post_id` input.
+ *
+ * @since SCF 6.9.11
+ *
+ * @return string The ACF post ID, or an empty string if the form didn't submit one.
+ */
+function scf_get_validated_post_id() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Validation runs after the form's nonce is checked.
+	return isset( $_POST['_acf_post_id'] ) && is_scalar( $_POST['_acf_post_id'] ) ? sanitize_text_field( wp_unslash( $_POST['_acf_post_id'] ) ) : '';
+}
+
+/**
+ * Discards the stored post IDs recorded while validating, once validation has finished, so the save
+ * records them again. Validation records them once for all the fields it checks.
+ *
+ * @since SCF 6.9.11
+ *
+ * @return void
+ */
+function scf_clear_validated_post_ids_snapshot() {
+	$post_id = scf_get_validated_post_id();
+
+	if ( '' !== $post_id ) {
+		_acf_clear_stored_post_ids_snapshot( $post_id );
+	}
+}
+add_action( 'acf/validate_save_post', 'scf_clear_validated_post_ids_snapshot', PHP_INT_MAX );
 
 /**
  * Removes posts that can't be read from a relational field's value before it's formatted.
@@ -3495,6 +3575,11 @@ function acf_upload_files( $ancestors = array() ) {
 
 	// file found!
 	$attachment_id = acf_upload_file( $file );
+
+	// Remember the upload so acf_connect_attachment_to_post() attaches it even if the uploader cannot edit it.
+	if ( is_int( $attachment_id ) ) {
+		acf_append_data( 'acf_uploaded_attachments', array( $attachment_id ) );
+	}
 
 	// update $_POST
 	array_unshift( $ancestors, 'acf' );
@@ -5286,6 +5371,18 @@ function acf_connect_attachment_to_post( $attachment_id = 0, $post_id = 0 ) {
 	 */
 	if ( ! apply_filters( 'acf/connect_attachment_to_post', true, $attachment_id, $post_id ) ) {
 		return false;
+	}
+
+	// A submitted value may only re-parent an attachment the current user uploaded or can edit, as core
+	// requires in wp_ajax_send_attachment_to_editor(). Files uploaded in this request count as the user's
+	// own, so logged-out acf_form() visitors and subscribers with upload_files keep their uploads attached.
+	if ( _acf_is_checking_submitted_post_ids() ) {
+		$user_id     = get_current_user_id();
+		$is_uploaded = in_array( (int) $attachment_id, acf_get_array( acf_get_data( 'acf_uploaded_attachments' ) ), true );
+		$is_own      = $user_id && (int) get_post_field( 'post_author', (int) $attachment_id ) === $user_id;
+		if ( ! $is_uploaded && ! $is_own && ! current_user_can( 'edit_post', (int) $attachment_id ) ) {
+			return false;
+		}
 	}
 
 	// vars

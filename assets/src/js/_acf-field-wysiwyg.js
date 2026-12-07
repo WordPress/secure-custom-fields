@@ -58,6 +58,12 @@
 
 			// generate new id
 			var oldId = $textarea.attr( 'id' );
+
+			// The id comes from the page, and destructive mode string-replaces it across the field's HTML, so only rename plain ids.
+			if ( typeof oldId !== 'string' || ! /^[\w-]+$/.test( oldId ) ) {
+				return;
+			}
+
 			var newId = acf.uniqueId( 'acf-editor-' );
 
 			// Backup textarea data.

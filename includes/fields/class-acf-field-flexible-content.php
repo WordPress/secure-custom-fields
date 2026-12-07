@@ -65,6 +65,7 @@ if ( ! class_exists( 'acf_field_flexible_content' ) ) :
 			$this->add_filter( 'acf/validate_field', array( $this, 'validate_any_field' ) );
 			$this->add_filter( 'acf/pre_render_fields', array( $this, 'pre_render_fields' ), 10, 2 );
 			$this->add_filter( 'acf/load_meta', array( $this, 'load_meta' ), 10, 2 );
+			$this->add_filter( 'acf/pre_load_value', array( $this, 'pre_load_any_value' ), 10, 3 );
 
 			// field filters
 			$this->add_field_filter( 'acf/get_sub_field', array( $this, 'get_sub_field' ), 10, 3 );
@@ -565,7 +566,7 @@ if ( ! class_exists( 'acf_field_flexible_content' ) ) :
 				}
 
 				// If the layout is disabled, prevent it from showing up on the frontend.
-				if ( $this->should_disable_layout( $i, $disabled_layouts ) ) {
+				if ( $this->should_disable_layout( $i, $disabled_layouts, $post_id ) ) {
 					continue;
 				}
 
@@ -607,15 +608,53 @@ if ( ! class_exists( 'acf_field_flexible_content' ) ) :
 		}
 
 		/**
+		 * Prevents the values of a disabled layout from being loaded by the name of a sub field.
+		 *
+		 * Runs on the "acf/pre_load_value" filter. The sub field values of a row are stored under
+		 * their own names ("{field}_{row}_{sub_field}") with their own field reference, so they can be
+		 * loaded without going through load_value() (bindings, the shortcode, get_field() by name).
+		 * Apply the same disabled layout check to those loads.
+		 *
+		 * @since SCF 6.9.11
+		 *
+		 * @param mixed          $value   The value to return instead of loading it, or null.
+		 * @param integer|string $post_id The post_id from which the value is loaded.
+		 * @param array          $field   The field being loaded.
+		 * @return mixed
+		 */
+		public function pre_load_any_value( $value, $post_id, $field ) {
+			if ( null !== $value || empty( $field['name'] ) || ! is_string( $field['name'] ) ) {
+				return $value;
+			}
+
+			// Every "_{row}_" in the name may belong to a (nested) Flexible Content field.
+			if ( ! preg_match_all( '/_(\d+)(?=_)/', $field['name'], $matches, PREG_OFFSET_CAPTURE ) ) {
+				return $value;
+			}
+
+			foreach ( $matches[1] as $match ) {
+				$parent           = array( 'name' => substr( $field['name'], 0, $match[1] - 1 ) );
+				$disabled_layouts = $this->get_disabled_layouts( $post_id, $parent );
+
+				if ( $this->should_disable_layout( (int) $match[0], $disabled_layouts, $post_id ) ) {
+					return false;
+				}
+			}
+
+			return $value;
+		}
+
+		/**
 		 * Checks if a layout should be disabled based on the provided index and disabled layouts.
 		 *
 		 * @since ACF 6.5
 		 *
 		 * @param integer|string $layout_index     The index of the layout to check.
 		 * @param array          $disabled_layouts The array of disabled layout indices.
+		 * @param integer|string $post_id          The ID of the object the value is loaded from.
 		 * @return boolean
 		 */
-		private function should_disable_layout( $layout_index, $disabled_layouts = array() ): bool {
+		private function should_disable_layout( $layout_index, $disabled_layouts = array(), $post_id = 0 ): bool {
 			// No disabled layouts provided, so no need to disable.
 			if ( ! is_array( $disabled_layouts ) || empty( $disabled_layouts ) ) {
 				return false;
@@ -661,12 +700,54 @@ if ( ! class_exists( 'acf_field_flexible_content' ) ) :
 					return true;
 				}
 
+				// Requests to admin-ajax.php and admin-post.php are also "admin" for logged-out
+				// visitors, so there only keep the layout for a user who can edit the object.
+				$doing_admin_post = 'admin-post.php' === ( $GLOBALS['pagenow'] ?? '' );
+				if ( ( wp_doing_ajax() || $doing_admin_post ) && ! $this->current_user_can_edit_layouts( $post_id ) ) {
+					return true;
+				}
+
 				// Editing a layout in the admin, so don't disable it.
 				return false;
 			}
 
 			// The layout has been disabled, and we're on the frontend.
 			return true;
+		}
+
+		/**
+		 * Checks if the current user can edit the object a Flexible Content value is loaded from,
+		 * and therefore may see its disabled layouts.
+		 *
+		 * @since SCF 6.9.11
+		 *
+		 * @param integer|string $post_id The ID of the object the value is loaded from.
+		 * @return boolean
+		 */
+		private function current_user_can_edit_layouts( $post_id ): bool {
+			$post_id_info = acf_decode_post_id( $post_id );
+
+			// Widgets are edited by users who can manage theme options.
+			if ( 'option' === $post_id_info['type'] && 0 === strpos( (string) $post_id_info['id'], 'widget_' ) ) {
+				return current_user_can( 'edit_theme_options' );
+			}
+
+			// Options pages set their own capability, so allow any page that saves to this ID.
+			if ( 'option' === $post_id_info['type'] && function_exists( 'acf_get_options_pages' ) ) {
+				$pages = acf_get_options_pages();
+
+				foreach ( is_array( $pages ) ? $pages : array() as $page ) {
+					if ( empty( $page['capability'] ) || empty( $page['post_id'] ) ) {
+						continue;
+					}
+
+					if ( acf_get_valid_post_id( $page['post_id'] ) === $post_id_info['id'] && current_user_can( $page['capability'] ) ) {
+						return true;
+					}
+				}
+			}
+
+			return acf_current_user_can_edit_in_context( $post_id_info );
 		}
 
 
@@ -842,8 +923,11 @@ if ( ! class_exists( 'acf_field_flexible_content' ) ) :
 					// loop sub fields
 					foreach ( $layouts[ $l ]['sub_fields'] as $sub_field ) {
 
-						// get sub field key
+						// get sub field key (accept the same inputs as update_row: sub field key, then name)
 						$k = $sub_field['key'];
+						if ( ! isset( $value[ $i ][ $k ] ) && isset( $value[ $i ][ $sub_field['name'] ] ) ) {
+							$k = $sub_field['name'];
+						}
 
 						// bail if no value
 						if ( ! isset( $value[ $i ][ $k ] ) ) {
@@ -1157,6 +1241,102 @@ if ( ! class_exists( 'acf_field_flexible_content' ) ) :
 		}
 
 		/**
+		 * Returns the indexes of the stored rows that load_value() hides from the current request
+		 * (disabled layouts outside the editor), when saving values submitted in that request.
+		 * The submitted value can't contain these rows, so update_value() must keep them.
+		 *
+		 * @since SCF 6.9.11
+		 *
+		 * @param array $old_value The stored value (the layout name of each row).
+		 * @param mixed $post_id   The post ID where the value is saved.
+		 * @param array $field     The field array containing all settings.
+		 * @return array
+		 */
+		private function get_hidden_rows( $old_value, $post_id, $field ): array {
+			// Only front-end forms (acf_form()) render without the hidden rows. Saves of forms rendered in the
+			// editor, including REST saves of blocks and the datastore, submit every row.
+			if ( ! acf_get_data( 'acf_saving_submitted_values' ) || empty( $GLOBALS['acf_form'] ) ) {
+				return array();
+			}
+
+			$disabled_layouts = $this->get_disabled_layouts( $post_id, $field );
+			$hidden_rows      = array();
+
+			foreach ( array_keys( $old_value ) as $i ) {
+				if ( $this->should_disable_layout( $i, $disabled_layouts, $post_id ) ) {
+					$hidden_rows[] = $i;
+				}
+			}
+
+			return $hidden_rows;
+		}
+
+		/**
+		 * Moves the stored values of a row to a lower index, replacing the row stored there.
+		 *
+		 * @since SCF 6.9.11
+		 *
+		 * @param integer $from    The index of the row to move.
+		 * @param integer $to      The index to move the row to.
+		 * @param array   $field   The field array containing all settings.
+		 * @param mixed   $post_id The post ID where the value is saved.
+		 * @return void
+		 */
+		private function move_row( $from, $to, $field, $post_id ) {
+			$this->delete_row( $to, $field, $post_id );
+
+			// vars
+			$value       = acf_get_metadata_by_field( $post_id, $field );
+			$from_prefix = "{$field['name']}_{$from}_";
+			$to_prefix   = "{$field['name']}_{$to}_";
+			$meta_names  = array();
+
+			// the row's sub fields
+			$layout = is_array( $value ) && isset( $value[ $from ] ) ? $this->get_layout( $value[ $from ], $field ) : false;
+			if ( $layout && ! empty( $layout['sub_fields'] ) ) {
+				foreach ( $layout['sub_fields'] as $sub_field ) {
+					$meta_names[] = $from_prefix . $sub_field['name'];
+				}
+			}
+
+			// any meta nested below them (repeater and flexible content rows)
+			foreach ( array_keys( acf_get_meta( $post_id ) ) as $meta_name ) {
+				if ( 0 === strpos( $meta_name, $from_prefix ) ) {
+					$meta_names[] = $meta_name;
+				}
+			}
+
+			foreach ( array_unique( $meta_names ) as $meta_name ) {
+				$sub_value = acf_get_metadata_by_field( $post_id, array( 'name' => $meta_name ) );
+				$sub_key   = acf_get_metadata_by_field( $post_id, array( 'name' => $meta_name ), true );
+
+				// bail early if no value (tab, message)
+				if ( null === $sub_value || ! is_string( $sub_key ) ) {
+					continue;
+				}
+
+				$sub_field = array(
+					'name' => $to_prefix . substr( $meta_name, strlen( $from_prefix ) ),
+					'key'  => $sub_key,
+				);
+
+				acf_update_metadata_by_field( $post_id, $sub_field, wp_slash( $sub_value ) );
+				acf_update_metadata_by_field( $post_id, $sub_field, $sub_field['key'], true );
+				acf_flush_value_cache( $post_id, $sub_field['name'] );
+
+				// Nested Flexible Content fields store their disabled and renamed layouts separately.
+				$layout_meta = acf_get_metadata_by_field( $post_id, array( 'name' => "_{$meta_name}_layout_meta" ) );
+				if ( is_array( $layout_meta ) ) {
+					acf_update_metadata_by_field( $post_id, array( 'name' => "_{$sub_field['name']}_layout_meta" ), wp_slash( $layout_meta ) );
+					acf_delete_metadata_by_field( $post_id, array( 'name' => "_{$meta_name}_layout_meta" ) );
+					unset( $this->layout_meta[ "$post_id:$meta_name" ], $this->layout_meta[ "$post_id:{$sub_field['name']}" ] );
+				}
+			}
+
+			$this->delete_row( $from, $field, $post_id );
+		}
+
+		/**
 		 * Filters the $value before it is updated in the database.
 		 *
 		 * @since   ACF 3.6
@@ -1179,11 +1359,11 @@ if ( ! class_exists( 'acf_field_flexible_content' ) ) :
 			$renamed_layouts  = array();
 			$old_value        = acf_get_metadata_by_field( $post_id, $field );
 			$old_value        = is_array( $old_value ) ? $old_value : array();
+			$hidden_rows      = $this->get_hidden_rows( $old_value, $post_id, $field );
+			$i                = -1;
 
 			// update
 			if ( ! empty( $value ) ) {
-				$i = -1;
-
 				// remove acfcloneindex
 				if ( isset( $value['acfcloneindex'] ) ) {
 					unset( $value['acfcloneindex'] );
@@ -1191,12 +1371,15 @@ if ( ! class_exists( 'acf_field_flexible_content' ) ) :
 
 				// loop through rows
 				foreach ( $value as $row ) {
-					++$i;
-
 					// bail early if no layout reference
 					if ( ! is_array( $row ) || ! isset( $row['acf_fc_layout'] ) ) {
 						continue;
 					}
+
+					// Skip the places of hidden rows, which are kept below.
+					do {
+						++$i;
+					} while ( in_array( $i, $hidden_rows, true ) );
 
 					// delete old row if layout has changed
 					if ( isset( $old_value[ $i ] ) && $old_value[ $i ] !== $row['acf_fc_layout'] ) {
@@ -1217,9 +1400,30 @@ if ( ! class_exists( 'acf_field_flexible_content' ) ) :
 					$this->update_row( $row, $i, $field, $post_id );
 
 					// append to order
-					$new_value[] = $row['acf_fc_layout'];
+					$new_value[ $i ] = $row['acf_fc_layout'];
 				}
 			}
+
+			// Rows hidden from the submitter (see load_value()) were not part of the submitted value, so keep
+			// them disabled in their place, or after the submitted rows if fewer rows come before them now.
+			$old_renamed_layouts = $this->get_renamed_layouts( $post_id, $field );
+			foreach ( $hidden_rows as $hidden_row ) {
+				$new_i = $hidden_row < $i ? $hidden_row : ++$i;
+
+				if ( $new_i !== $hidden_row ) {
+					$this->move_row( $hidden_row, $new_i, $field, $post_id );
+				}
+
+				$new_value[ $new_i ] = $old_value[ $hidden_row ];
+				$disabled_layouts[]  = $new_i;
+
+				if ( isset( $old_renamed_layouts[ $hidden_row ] ) ) {
+					$renamed_layouts[ $new_i ] = $old_renamed_layouts[ $hidden_row ];
+				}
+			}
+			ksort( $new_value );
+			sort( $disabled_layouts );
+			ksort( $renamed_layouts );
 
 			// vars
 			$old_count = empty( $old_value ) ? 0 : count( $old_value );
@@ -1236,6 +1440,7 @@ if ( ! class_exists( 'acf_field_flexible_content' ) ) :
 					'renamed'  => $renamed_layouts,
 				)
 			);
+			unset( $this->layout_meta[ "$post_id:{$field['name']}" ] );
 
 			// remove old rows
 			if ( $old_count > $new_count ) {

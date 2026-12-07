@@ -1396,6 +1396,154 @@ class Test_Blocks extends BaseTestCase {
 	}
 
 	/**
+	 * Registers a block that saves its fields to post meta, with one text field located on it.
+	 */
+	private function register_saved_meta_block() {
+		$this->register_block(
+			array(
+				'name'          => 'saved-meta-block',
+				'title'         => 'Saved Meta Block',
+				'use_post_meta' => true,
+			)
+		);
+		acf_add_local_field_group(
+			array(
+				'key'      => 'group_saved_meta_block',
+				'title'    => 'Saved Meta Block fields',
+				'fields'   => array(
+					array(
+						'key'  => 'field_saved_meta_text',
+						'name' => 'saved_meta_text',
+						'type' => 'text',
+					),
+				),
+				'location' => array(
+					array(
+						array(
+							'param'    => 'block',
+							'operator' => '==',
+							'value'    => 'acf/saved-meta-block',
+						),
+					),
+				),
+			)
+		);
+		$this->track_group( 'group_saved_meta_block', array( 'field_saved_meta_text' ) );
+	}
+
+	/**
+	 * Inserts or updates a post with a saved-meta-block whose data sets the text field.
+	 *
+	 * @param array $postarr The post data, without the content.
+	 * @return integer The post ID.
+	 */
+	private function save_post_with_saved_meta_block( $postarr ) {
+		// WorDBless stores the slashed post data, which acf_save_block_meta_values() can't parse.
+		add_filter( 'wp_insert_post_data', 'wp_unslash', 9 );
+
+		try {
+			$postarr['post_content'] = '<!-- wp:acf/saved-meta-block {"id":"block_saved_meta","name":"acf/saved-meta-block","data":{"saved_meta_text":"Saved value"}} /-->';
+
+			return wp_insert_post( wp_slash( $postarr ) );
+		} finally {
+			remove_filter( 'wp_insert_post_data', 'wp_unslash', 9 );
+		}
+	}
+
+	/**
+	 * Post meta blocks save their values when post content is saved from a trusted context, such as cron with no user.
+	 */
+	public function test_save_block_meta_values_from_a_trusted_context() {
+		$this->register_saved_meta_block();
+
+		wp_set_current_user( 0 );
+		add_filter( 'wp_doing_cron', '__return_true' );
+
+		try {
+			$post_id = $this->save_post_with_saved_meta_block(
+				array(
+					'post_title'  => 'Block meta post',
+					'post_status' => 'publish',
+				)
+			);
+
+			$this->assertSame( 'Saved value', get_post_meta( $post_id, 'saved_meta_text', true ) );
+		} finally {
+			remove_filter( 'wp_doing_cron', '__return_true' );
+		}
+	}
+
+	/**
+	 * Provides saves after which the user who made them can no longer edit the post.
+	 *
+	 * @return array
+	 */
+	public function block_meta_save_losing_permission_provider() {
+		return array(
+			'publishing an own draft'    => array( true ),
+			'inserting a published post' => array( false ),
+		);
+	}
+
+	/**
+	 * Post meta blocks save their values when the save itself takes away the user's permission to
+	 * edit the post, as for a role that can publish but not edit published posts.
+	 *
+	 * @dataProvider block_meta_save_losing_permission_provider
+	 *
+	 * @param boolean $update Whether the user publishes an existing draft or inserts a published post.
+	 */
+	public function test_save_block_meta_values_when_the_save_removes_edit_permission( $update ) {
+		$this->register_saved_meta_block();
+
+		add_role(
+			'block_meta_publisher',
+			'Block Meta Publisher',
+			array(
+				'read'          => true,
+				'edit_posts'    => true,
+				'publish_posts' => true,
+			)
+		);
+
+		$user_id = wp_insert_user(
+			array(
+				'user_login' => 'block-meta-publisher-' . ( $update ? 'update' : 'insert' ),
+				'user_pass'  => 'password',
+				'role'       => 'block_meta_publisher',
+			)
+		);
+		wp_set_current_user( $user_id );
+
+		try {
+			$postarr = array(
+				'post_title'  => 'Published by a publisher',
+				'post_status' => 'publish',
+				'post_author' => $user_id,
+			);
+
+			if ( $update ) {
+				$postarr['ID'] = wp_insert_post(
+					array(
+						'post_title'  => 'Draft by a publisher',
+						'post_status' => 'draft',
+						'post_author' => $user_id,
+					)
+				);
+				$this->assertTrue( current_user_can( 'edit_post', $postarr['ID'] ) );
+			}
+
+			$post_id = $this->save_post_with_saved_meta_block( $postarr );
+
+			$this->assertFalse( current_user_can( 'edit_post', $post_id ) );
+			$this->assertSame( 'Saved value', get_post_meta( $post_id, 'saved_meta_text', true ) );
+		} finally {
+			wp_set_current_user( 0 );
+			remove_role( 'block_meta_publisher' );
+		}
+	}
+
+	/**
 	 * Test that use_post_meta blocks load their data from post meta.
 	 */
 	public function test_add_block_meta_values_loads_from_post_meta() {
@@ -1462,5 +1610,86 @@ class Test_Blocks extends BaseTestCase {
 			'use_post_meta' => true,
 		);
 		$this->assertSame( $existing, acf_add_block_meta_values( $existing, $post_id ) );
+	}
+
+	/**
+	 * Test that use_post_meta blocks do not load the values of a password-protected
+	 * post for a visitor who hasn't entered the password but still do for an editor.
+	 */
+	public function test_add_block_meta_values_hides_password_protected_post_meta() {
+		$this->register_block(
+			array(
+				'name'          => 'meta-protected-block',
+				'title'         => 'Meta Protected Block',
+				'use_post_meta' => true,
+			)
+		);
+		acf_add_local_field_group(
+			array(
+				'key'      => 'group_blocks_meta_protected',
+				'title'    => 'Meta Protected',
+				'fields'   => array(
+					array(
+						'key'   => 'field_blocks_meta_protected_text',
+						'name'  => 'meta_protected_text',
+						'label' => 'Text',
+						'type'  => 'text',
+					),
+				),
+				'location' => array(
+					array(
+						array(
+							'param'    => 'block',
+							'operator' => '==',
+							'value'    => 'acf/meta-protected-block',
+						),
+					),
+				),
+			)
+		);
+		$this->track_group( 'group_blocks_meta_protected', array( 'field_blocks_meta_protected_text' ) );
+
+		$post_id = wp_insert_post(
+			array(
+				'post_type'     => 'post',
+				'post_title'    => 'Meta Protected Test',
+				'post_status'   => 'publish',
+				'post_password' => 'block-secret',
+			)
+		);
+		update_post_meta( $post_id, 'meta_protected_text', 'Locked Value' );
+		update_post_meta( $post_id, '_meta_protected_text', 'field_blocks_meta_protected_text' );
+
+		$block = array(
+			'id'            => 'block_metaprotected',
+			'name'          => 'acf/meta-protected-block',
+			'data'          => array(),
+			'use_post_meta' => true,
+		);
+
+		// A logged-out visitor who hasn't entered the password gets no values.
+		wp_set_current_user( 0 );
+		$this->assertSame( $block, acf_add_block_meta_values( $block, $post_id ) );
+		$this->assertFalse( (bool) acf_get_data( 'block_metaprotected_loaded_meta_values' ) );
+
+		// Once the password has been entered the values load as usual.
+		add_filter( 'post_password_required', '__return_false' );
+		$unlocked = acf_add_block_meta_values( $block, $post_id );
+		remove_filter( 'post_password_required', '__return_false' );
+		$this->assertSame( 'Locked Value', $unlocked['data']['meta_protected_text'] );
+
+		// A user who can edit the post (i.e. in the block editor) gets the values too.
+		acf_get_store( 'values' )->reset();
+		$editor_id = wp_insert_user(
+			array(
+				'user_login' => 'meta_protected_editor',
+				'user_pass'  => wp_generate_password(),
+				'role'       => 'editor',
+			)
+		);
+		wp_set_current_user( $editor_id );
+		$for_editor = acf_add_block_meta_values( $block, $post_id );
+		wp_set_current_user( 0 );
+		$this->assertSame( 'Locked Value', $for_editor['data']['meta_protected_text'] );
 	}
 }

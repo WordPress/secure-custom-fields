@@ -125,18 +125,39 @@ describe( 'parseJSX', () => {
 	} );
 
 	describe( 'JSON Attribute Parsing', () => {
-		test( 'parses valid JSON array attribute', () => {
+		test( 'parses valid JSON array attribute on InnerBlocks', () => {
 			const result = parseJSX(
-				'<div items=\'["a","b","c"]\'>Content</div>'
+				'<InnerBlocks items=\'["a","b","c"]\'></InnerBlocks>'
 			);
 			expect( result.props.items ).toEqual( [ 'a', 'b', 'c' ] );
 		} );
 
-		test( 'parses valid JSON object attribute', () => {
+		test( 'parses valid JSON object attribute on InnerBlocks', () => {
+			const result = parseJSX(
+				'<InnerBlocks config=\'{"key":"value"}\'></InnerBlocks>'
+			);
+			expect( result.props.config ).toEqual( { key: 'value' } );
+		} );
+
+		test( 'keeps JSON array attribute on a DOM element as a string', () => {
+			const result = parseJSX(
+				'<div items=\'["a","b","c"]\'>Content</div>'
+			);
+			expect( result.props.items ).toBe( '["a","b","c"]' );
+		} );
+
+		test( 'keeps JSON object attribute on a DOM element as a string', () => {
 			const result = parseJSX(
 				'<div config=\'{"key":"value"}\'>Content</div>'
 			);
-			expect( result.props.config ).toEqual( { key: 'value' } );
+			expect( result.props.config ).toBe( '{"key":"value"}' );
+		} );
+
+		test( 'does not turn a JSON-wrapped href into a javascript: URL', () => {
+			const result = parseJSX(
+				'<a href=\'["javascript\\u003aalert(1)"]\'>Link</a>'
+			);
+			expect( result.props.href ).toBe( '["javascript\\u003aalert(1)"]' );
 		} );
 
 		test( 'keeps invalid JSON array attribute as a string', () => {

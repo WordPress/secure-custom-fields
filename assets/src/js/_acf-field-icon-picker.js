@@ -269,7 +269,7 @@
 				) } ) no-repeat;`;
 			}
 
-			return `<div class="${ tabName } ${ acf.strEscape(
+			return `<div class="${ acf.strEscape( tabName ) } ${ acf.strEscape(
 				icon.key
 			) } acf-icon-picker-list-icon" role="radio" data-icon="${ acf.strEscape(
 				icon.key

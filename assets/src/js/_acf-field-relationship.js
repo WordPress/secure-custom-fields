@@ -84,7 +84,7 @@
 			return [
 				'<li>',
 				'<input type="hidden" name="' +
-					this.getInputName() +
+					acf.escAttr( this.getInputName() ) +
 					'[]" value="' +
 					id +
 					'" />',

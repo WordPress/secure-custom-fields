@@ -111,7 +111,13 @@ if ( ! class_exists( 'acf_field_image' ) ) :
 					$alt   = $alt ? $alt : get_post_field( 'post_title', $field['value'] );
 				}
 
-				if ( $image ) {
+				if ( $image && ! acf_current_user_can_read_post( (int) $field['value'], $field ) ) {
+					// Keep the value so it's saved again, without showing the image.
+					$value               = $field['value'];
+					$img_attrs['src']    = wp_mime_type_icon( 'default' );
+					$img_attrs['alt']    = acf_get_restricted_post_title();
+					$div_attrs['class'] .= ' has-value';
+				} elseif ( $image ) {
 					$value               = $field['value'];
 					$img_attrs['src']    = $image[0];
 					$img_attrs['alt']    = $alt;

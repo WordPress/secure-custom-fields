@@ -518,6 +518,75 @@ describe( 'InlineEditingToolbar Icon and Title Generation', () => {
 		expect( screen.getByTestId( 'toolbar' ) ).toBeInTheDocument();
 	} );
 
+	test( 'sanitizes toolbar icons read from the preview element', () => {
+		const inlineElement = document.createElement( 'div' );
+		inlineElement.setAttribute(
+			'data-acf-toolbar-icon',
+			'<svg class="attr-icon"></svg><img src="x" onerror="alert(1)"><iframe onload="alert(2)"></iframe>'
+		);
+		inlineElement.setAttribute(
+			'data-acf-inline-fields',
+			`[{"fieldName":"title","fieldLabel":"Title","fieldIcon":"${ btoa(
+				'<svg class="field-icon"></svg><img src="x" onerror="alert(3)">'
+			) }"}]`
+		);
+		inlineElement.setAttribute( 'data-acf-inline-fields-uid', 'uid-123' );
+
+		const { container } = render(
+			<InlineEditingToolbar
+				blockIcon="default"
+				blockFieldInfo={ blockFieldInfo }
+				setInlineEditingToolbarHasFocus={ jest.fn() }
+				currentContentEditableElement={ null }
+				currentInlineEditingElement={ inlineElement }
+				currentInlineEditingElementUid="uid-123"
+				gutenbergIframeOrDocument={ document }
+				setCurrentBlockFormContainer={ jest.fn() }
+				contentEditableChangeInProgress={ false }
+			/>
+		);
+
+		expect( container.querySelector( 'svg.attr-icon' ) ).not.toBeNull();
+		expect( container.querySelector( 'svg.field-icon' ) ).not.toBeNull();
+		expect( container.querySelector( 'iframe' ) ).toBeNull();
+		expect( container.querySelector( '[onerror]' ) ).toBeNull();
+	} );
+
+	test( 'keeps sprite icons that reference an icon on the same page', () => {
+		const inlineElement = document.createElement( 'div' );
+		inlineElement.setAttribute(
+			'data-acf-toolbar-icon',
+			'<svg class="sprite-icon"><use href="#icon-pen"></use></svg><svg class="remote-icon"><use href="https://example.com/icons.svg#pen"></use></svg>'
+		);
+		inlineElement.setAttribute(
+			'data-acf-inline-fields',
+			'[{"fieldName":"title","fieldLabel":"Title"}]'
+		);
+		inlineElement.setAttribute( 'data-acf-inline-fields-uid', 'uid-123' );
+
+		const { container } = render(
+			<InlineEditingToolbar
+				blockIcon="default"
+				blockFieldInfo={ blockFieldInfo }
+				setInlineEditingToolbarHasFocus={ jest.fn() }
+				currentContentEditableElement={ null }
+				currentInlineEditingElement={ inlineElement }
+				currentInlineEditingElementUid="uid-123"
+				gutenbergIframeOrDocument={ document }
+				setCurrentBlockFormContainer={ jest.fn() }
+				contentEditableChangeInProgress={ false }
+			/>
+		);
+
+		expect(
+			container
+				.querySelector( 'svg.sprite-icon use' )
+				?.getAttribute( 'href' )
+		).toBe( '#icon-pen' );
+		expect( container.querySelector( 'svg.remote-icon' ) ).not.toBeNull();
+		expect( container.querySelector( 'svg.remote-icon use' ) ).toBeNull();
+	} );
+
 	test( 'uses custom toolbar title from element attribute', () => {
 		const inlineElement = document.createElement( 'div' );
 		inlineElement.setAttribute(

@@ -610,7 +610,8 @@ if ( ! class_exists( 'acf_field_post_object' ) ) :
 			$taxonomy_errors  = array();
 
 			foreach ( $value as $post_id ) {
-				if ( is_string( $post_id ) ) {
+				// Skip Page Link archive URLs. Numeric strings are post IDs and are saved as such.
+				if ( is_string( $post_id ) && ! is_numeric( $post_id ) ) {
 					continue;
 				}
 

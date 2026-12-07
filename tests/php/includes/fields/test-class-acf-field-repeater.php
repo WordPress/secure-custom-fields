@@ -174,9 +174,9 @@ class Test_ACF_Field_Repeater extends Abstract_ACF_Field_Test {
 	}
 
 	/**
-	 * Test validate_value ignores deleted rows in paginated repeaters.
+	 * Test validate_value counts every row, whatever its key, towards the min rows check.
 	 */
-	public function test_validate_value_ignores_deleted_rows() {
+	public function test_validate_value_counts_rows_with_any_key() {
 		$field = $this->get_field( array( 'min' => 1 ) );
 		$value = array(
 			'0_deleted' => array(

@@ -106,9 +106,11 @@ class Test_Meta_Box_Callback_Edit extends BaseTestCase {
 			)
 		);
 
+		// Like a multisite subsite admin, who also can't use unfiltered HTML.
 		if ( ! $super_admin ) {
 			$user = get_user_by( 'id', $user_id );
 			$user->add_cap( 'delete_users', false );
+			$user->add_cap( 'unfiltered_html', false );
 		}
 
 		wp_set_current_user( $user_id );
@@ -146,6 +148,44 @@ class Test_Meta_Box_Callback_Edit extends BaseTestCase {
 		self::$post_type_admin->save_post( $post_id, get_post( $post_id ) );
 
 		return acf_get_raw_post_type( $post_id );
+	}
+
+	/**
+	 * Saves an internal post through WordPress's own post editor handler, as a
+	 * post.php "editpost" request without SCF's nonce does, as the current user.
+	 *
+	 * @param integer $post_id   The internal post ID.
+	 * @param array   $changes   Settings to change in the stored post content.
+	 * @param boolean $as_object Whether to serialize the settings as an object instead of an array.
+	 */
+	private function core_edit_post( $post_id, array $changes, $as_object = false ) {
+		$settings = array_merge( (array) acf_maybe_unserialize( get_post_field( 'post_content', $post_id ) ), $changes );
+
+		$this->core_edit_post_content( $post_id, serialize( $as_object ? (object) $settings : $settings ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Mirrors the stored settings.
+	}
+
+	/**
+	 * Saves the given serialized content and post fields through WordPress's own post editor handler.
+	 *
+	 * @param integer $post_id The internal post ID.
+	 * @param string  $content The serialized settings.
+	 * @param array   $fields  Other post fields to submit.
+	 */
+	private function core_edit_post_content( $post_id, $content, array $fields = array() ) {
+		require_once ABSPATH . 'wp-admin/includes/post.php';
+
+		edit_post(
+			wp_slash(
+				array_merge(
+					array(
+						'post_ID'   => $post_id,
+						'post_type' => get_post_type( $post_id ),
+						'content'   => $content,
+					),
+					$fields
+				)
+			)
+		);
 	}
 
 	/**
@@ -688,6 +728,222 @@ class Test_Meta_Box_Callback_Edit extends BaseTestCase {
 		);
 		$stored = acf_get_raw_post_type( $synced['ID'] );
 
+		$this->assertSame( 'my_meta_boxes', $stored['register_meta_box_cb'] );
+	}
+
+	// =========================================================================
+	// WordPress's own save path
+	// =========================================================================
+
+	/**
+	 * Test saving through the WordPress post editor cannot set taxonomy callbacks for a non super admin.
+	 */
+	public function test_taxonomy_core_edit_ignores_callbacks_for_non_super_admin() {
+		$taxonomy = $this->create_taxonomy();
+		$this->login_as_administrator( false );
+
+		$this->assertTrue( current_user_can( 'edit_post', $taxonomy['ID'] ) );
+		$this->assertFalse( current_user_can( 'unfiltered_html' ) );
+
+		$this->core_edit_post(
+			$taxonomy['ID'],
+			array(
+				'meta_box'             => 'custom',
+				'meta_box_cb'          => 'acf_field_taxonomy',
+				'meta_box_sanitize_cb' => 'call_user_func_array',
+			)
+		);
+		$stored = acf_get_raw_taxonomy( $taxonomy['ID'] );
+		$args   = acf_get_internal_post_type_instance( 'acf-taxonomy' )->get_taxonomy_args( $stored );
+
+		$this->assertSame( 'default', $stored['meta_box'] );
+		$this->assertSame( '', $stored['meta_box_cb'] );
+		$this->assertSame( '', $stored['meta_box_sanitize_cb'] );
+		$this->assertArrayNotHasKey( 'meta_box_sanitize_cb', $args );
+	}
+
+	/**
+	 * Test settings serialized as an object cannot set taxonomy callbacks for a non super admin.
+	 */
+	public function test_taxonomy_core_edit_ignores_callbacks_in_object_for_non_super_admin() {
+		$taxonomy = $this->create_taxonomy();
+		$this->login_as_administrator( false );
+
+		$this->core_edit_post(
+			$taxonomy['ID'],
+			array(
+				'meta_box'             => 'custom',
+				'meta_box_cb'          => 'acf_field_taxonomy',
+				'meta_box_sanitize_cb' => 'call_user_func_array',
+			),
+			true
+		);
+		$stored = acf_get_raw_taxonomy( $taxonomy['ID'] );
+
+		$this->assertSame( 'default', $stored['meta_box'] );
+		$this->assertSame( '', $stored['meta_box_cb'] );
+		$this->assertSame( '', $stored['meta_box_sanitize_cb'] );
+	}
+
+	/**
+	 * Test taxonomy callbacks that reference another setting cannot be changed by a non super admin.
+	 */
+	public function test_taxonomy_core_edit_keeps_existing_callbacks_behind_reference_for_non_super_admin() {
+		$taxonomy = $this->create_taxonomy(
+			array(
+				'meta_box'             => 'custom',
+				'meta_box_cb'          => 'my_meta_box',
+				'meta_box_sanitize_cb' => 'my_sanitize',
+			)
+		);
+		$this->login_as_administrator( false );
+
+		$settings                         = acf_maybe_unserialize( get_post_field( 'post_content', $taxonomy['ID'] ) );
+		$settings['callback']             = 'call_user_func_array';
+		$settings['meta_box_sanitize_cb'] = &$settings['callback'];
+
+		$this->core_edit_post_content( $taxonomy['ID'], serialize( $settings ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Keeps the reference.
+		$stored = acf_get_raw_taxonomy( $taxonomy['ID'] );
+
+		$this->assertSame( 'my_meta_box', $stored['meta_box_cb'] );
+		$this->assertSame( 'my_sanitize', $stored['meta_box_sanitize_cb'] );
+	}
+
+	/**
+	 * Test taxonomy settings that reference the title and key, which are filled in from the post
+	 * when read, cannot set callbacks for a non super admin.
+	 */
+	public function test_taxonomy_core_edit_ignores_callbacks_referencing_title_and_key_for_non_super_admin() {
+		$taxonomy = $this->create_taxonomy();
+		$this->login_as_administrator( false );
+
+		$settings                         = acf_maybe_unserialize( get_post_field( 'post_content', $taxonomy['ID'] ) );
+		$settings['title']                = 'default';
+		$settings['key']                  = '';
+		$settings['meta_box']             = &$settings['title'];
+		$settings['meta_box_cb']          = &$settings['key'];
+		$settings['meta_box_sanitize_cb'] = &$settings['key'];
+
+		$this->core_edit_post_content(
+			$taxonomy['ID'],
+			serialize( $settings ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Keeps the references.
+			array(
+				'post_title' => 'custom',
+				'post_name'  => 'call_user_func_array',
+			)
+		);
+		$stored = acf_get_raw_taxonomy( $taxonomy['ID'] );
+		$args   = acf_get_internal_post_type_instance( 'acf-taxonomy' )->get_taxonomy_args( $stored );
+
+		$this->assertSame( 'call_user_func_array', $stored['key'] );
+		$this->assertSame( 'default', $stored['meta_box'] );
+		$this->assertSame( '', $stored['meta_box_sanitize_cb'] );
+		$this->assertArrayNotHasKey( 'meta_box_sanitize_cb', $args );
+	}
+
+	/**
+	 * Test saving through the WordPress post editor keeps existing taxonomy callbacks for a non super admin,
+	 * while still saving other settings.
+	 */
+	public function test_taxonomy_core_edit_keeps_existing_callbacks_for_non_super_admin() {
+		$taxonomy = $this->create_taxonomy(
+			array(
+				'meta_box'             => 'custom',
+				'meta_box_cb'          => 'my_meta_box',
+				'meta_box_sanitize_cb' => 'my_sanitize',
+			)
+		);
+		$this->login_as_administrator( false );
+
+		$this->core_edit_post(
+			$taxonomy['ID'],
+			array(
+				'description'          => 'Edited description',
+				'meta_box_cb'          => '__return_null',
+				'meta_box_sanitize_cb' => 'call_user_func_array',
+			)
+		);
+		$stored = acf_get_raw_taxonomy( $taxonomy['ID'] );
+
+		$this->assertSame( 'Edited description', $stored['description'] );
+		$this->assertSame( 'custom', $stored['meta_box'] );
+		$this->assertSame( 'my_meta_box', $stored['meta_box_cb'] );
+		$this->assertSame( 'my_sanitize', $stored['meta_box_sanitize_cb'] );
+	}
+
+	/**
+	 * Test inserting a taxonomy post directly cannot set callbacks for a non super admin.
+	 */
+	public function test_taxonomy_insert_ignores_callbacks_for_non_super_admin() {
+		$this->login_as_administrator( false );
+
+		$post_id = wp_insert_post(
+			wp_slash(
+				array(
+					'post_type'    => 'acf-taxonomy',
+					'post_status'  => 'publish',
+					'post_title'   => 'Inserted Taxonomy',
+					'post_name'    => 'taxonomy_' . uniqid(),
+					'post_content' => serialize( // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Mirrors stored settings.
+						array(
+							'taxonomy'             => 'inserted_cb_tax',
+							'object_type'          => array( 'post' ),
+							'meta_box'             => 'custom',
+							'meta_box_cb'          => 'acf_field_taxonomy',
+							'meta_box_sanitize_cb' => 'call_user_func_array',
+						)
+					),
+				)
+			)
+		);
+		$stored  = acf_get_raw_taxonomy( $post_id );
+
+		$this->assertSame( 'inserted_cb_tax', $stored['taxonomy'] );
+		$this->assertSame( 'default', $stored['meta_box'] );
+		$this->assertSame( '', $stored['meta_box_cb'] );
+		$this->assertSame( '', $stored['meta_box_sanitize_cb'] );
+	}
+
+	/**
+	 * Test a super admin, or an administrator on a single site, can set taxonomy callbacks
+	 * through the WordPress post editor.
+	 */
+	public function test_taxonomy_core_edit_stores_callbacks_for_super_admin() {
+		$taxonomy = $this->create_taxonomy();
+
+		$this->core_edit_post(
+			$taxonomy['ID'],
+			array(
+				'meta_box'             => 'custom',
+				'meta_box_cb'          => 'my_meta_box',
+				'meta_box_sanitize_cb' => 'my_sanitize',
+			)
+		);
+		$stored = acf_get_raw_taxonomy( $taxonomy['ID'] );
+
+		$this->assertSame( 'custom', $stored['meta_box'] );
+		$this->assertSame( 'my_meta_box', $stored['meta_box_cb'] );
+		$this->assertSame( 'my_sanitize', $stored['meta_box_sanitize_cb'] );
+	}
+
+	/**
+	 * Test saving through the WordPress post editor keeps the existing post type callback for a non super admin,
+	 * while still saving other settings.
+	 */
+	public function test_post_type_core_edit_keeps_existing_callback_for_non_super_admin() {
+		$post_type = $this->create_post_type( array( 'register_meta_box_cb' => 'my_meta_boxes' ) );
+		$this->login_as_administrator( false );
+
+		$this->core_edit_post(
+			$post_type['ID'],
+			array(
+				'description'          => 'Edited description',
+				'register_meta_box_cb' => '__return_null',
+			)
+		);
+		$stored = acf_get_raw_post_type( $post_type['ID'] );
+
+		$this->assertSame( 'Edited description', $stored['description'] );
 		$this->assertSame( 'my_meta_boxes', $stored['register_meta_box_cb'] );
 	}
 }

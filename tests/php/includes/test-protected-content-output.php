@@ -175,12 +175,117 @@ class Test_Protected_Content_Output extends BaseTestCase {
 	}
 
 	/**
+	 * The shortcode doesn't output a field selected by key when the post_id stores the value of another field of the same name.
+	 */
+	public function test_shortcode_by_key_skips_value_of_another_field_with_the_same_name() {
+		$GLOBALS['post'] = get_post( $this->public_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$atts            = array(
+			'field'   => 'field_protected_output_text',
+			'post_id' => $this->public_id,
+		);
+
+		// Meta saved by another field of the same name.
+		update_post_meta( $this->public_id, 'protected_output_text', 'Private value' );
+		update_post_meta( $this->public_id, '_protected_output_text', 'field_other_field_named_alike' );
+		acf_get_store( 'values' )->reset();
+		$this->assertEmpty( acf_shortcode( $atts ) );
+
+		// Meta saved by the selected field.
+		update_field( 'field_protected_output_text', 'Own value', $this->public_id );
+		acf_get_store( 'values' )->reset();
+		$this->assertSame( 'Own value', acf_shortcode( $atts ) );
+	}
+
+	/**
+	 * The shortcode outputs a field selected by key when the value was saved through a seamless clone of it.
+	 */
+	public function test_shortcode_by_key_outputs_value_saved_through_a_seamless_clone() {
+		$GLOBALS['post'] = get_post( $this->public_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		// A seamless clone references its own key followed by the key of the field it clones.
+		update_post_meta( $this->public_id, 'protected_output_text', 'Cloned value' );
+		update_post_meta( $this->public_id, '_protected_output_text', 'field_seamless_clone_field_protected_output_text' );
+		acf_get_store( 'values' )->reset();
+
+		$output = acf_shortcode(
+			array(
+				'field'   => 'field_protected_output_text',
+				'post_id' => $this->public_id,
+			)
+		);
+
+		$this->assertSame( 'Cloned value', $output );
+	}
+
+	/**
 	 * The shortcode does not show fields of the current post while it is locked.
 	 */
 	public function test_shortcode_hides_current_password_protected_post_fields() {
 		$GLOBALS['post'] = get_post( $this->protected_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 
 		$this->assertEmpty( acf_shortcode( array( 'field' => 'protected_output_text' ) ) );
+	}
+
+	/**
+	 * The shortcode does not run in comment text that a block prints into post content.
+	 */
+	public function test_shortcode_does_not_run_in_untrusted_block_output() {
+		update_field( 'protected_output_text', 'Public value', $this->public_id );
+		acf_get_store( 'values' )->reset();
+
+		$GLOBALS['post'] = get_post( $this->public_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$shortcode       = '[acf field="protected_output_text" post_id="' . $this->public_id . '"]';
+
+		$this->assertSame( 'Public value', do_shortcode( $shortcode ) );
+
+		foreach ( array( 'core/latest-comments', 'core/comments', 'core/comment-template', 'core/post-comments', 'core/rss' ) as $block_name ) {
+			$block_content = $this->render_block_output( $block_name, '<p>' . $shortcode . '</p>' );
+			$this->assertStringNotContainsString( 'Public value', do_shortcode( $block_content ), $block_name );
+		}
+
+		$paragraph = $this->render_block_output( 'core/paragraph', '<p>' . $shortcode . '</p>' );
+		$this->assertSame( '<p>Public value</p>', do_shortcode( $paragraph ) );
+	}
+
+	/**
+	 * The shortcode does not run in the search term that the Query Title block prints.
+	 */
+	public function test_shortcode_does_not_run_in_query_title_search_term() {
+		global $wp_query;
+
+		update_field( 'protected_output_text', 'Public value', $this->public_id );
+		acf_get_store( 'values' )->reset();
+
+		$GLOBALS['post']     = get_post( $this->public_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$wp_query->is_search = true;
+		set_query_var( 's', '[acf field=protected_output_text post_id=' . $this->public_id . ']' );
+
+		$output = do_shortcode( do_blocks( '<!-- wp:query-title {"type":"search","showSearchTerm":true} /-->' ) );
+
+		$wp_query->is_search = false;
+		set_query_var( 's', '' );
+
+		$this->assertStringContainsString( 'protected_output_text', $output );
+		$this->assertStringNotContainsString( 'Public value', $output );
+	}
+
+	/**
+	 * Applies the render_block filters to the output of a block.
+	 *
+	 * @param string $block_name    The block name.
+	 * @param string $block_content The block output.
+	 * @return string
+	 */
+	private function render_block_output( $block_name, $block_content ) {
+		$parsed_block = array(
+			'blockName'    => $block_name,
+			'attrs'        => array(),
+			'innerBlocks'  => array(),
+			'innerHTML'    => $block_content,
+			'innerContent' => array( $block_content ),
+		);
+
+		return apply_filters( 'render_block', $block_content, $parsed_block, new WP_Block( $parsed_block ) );
 	}
 
 	/**

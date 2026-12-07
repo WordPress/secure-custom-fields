@@ -111,6 +111,9 @@ class Test_ACF_Rest_Api extends BaseTestCase {
 			'repeater'         => array( 'acf_field_repeater', 'includes/fields/class-acf-field-repeater.php' ),
 			'flexible_content' => array( 'acf_field_flexible_content', 'includes/fields/class-acf-field-flexible-content.php' ),
 			'clone'            => array( 'acf_field_clone', 'includes/fields/class-acf-field-clone.php' ),
+			'file'             => array( 'acf_field_file', 'includes/fields/class-acf-field-file.php' ),
+			'image'            => array( 'acf_field_image', 'includes/fields/class-acf-field-image.php' ),
+			'gallery'          => array( 'acf_field_gallery', 'includes/fields/class-acf-field-gallery.php' ),
 		);
 		if ( ! class_exists( 'acf_repeater_table' ) ) {
 			acf_include( 'includes/fields/class-acf-repeater-table.php' );
@@ -809,9 +812,100 @@ class Test_ACF_Rest_Api extends BaseTestCase {
 	}
 
 	/**
+	 * Saves Flexible Content rows and loads them back through REST in the light and standard formats.
+	 *
+	 * @param array   $layout           The layout the rows are saved with.
+	 * @param array   $rows             The rows to save.
+	 * @param boolean $duplicate_layout Whether an earlier layout takes the same name once the rows are saved.
+	 * @param boolean $in_repeater      Whether the Flexible Content field sits inside a Repeater.
+	 * @return array The rows of the REST value and of its source, in that order, for each format.
+	 */
+	private function load_flexible_content_rows_for_rest( $layout, $rows, $duplicate_layout, $in_repeater ) {
+		$text_layout = array(
+			'key'        => 'layout_test_rest_flexible_text',
+			'name'       => $layout['name'],
+			'sub_fields' => array(
+				array(
+					'key'  => 'field_test_rest_flexible_other',
+					'name' => 'other',
+					'type' => 'text',
+				),
+			),
+		);
+		$field_keys  = array_merge(
+			array( 'field_test_rest_flexible', 'field_test_rest_flexible_repeater', 'field_test_rest_flexible_other' ),
+			array_column( $layout['sub_fields'], 'key' )
+		);
+
+		$register = function ( $layouts ) use ( $in_repeater, $field_keys ) {
+			acf_remove_local_field_group( 'group_test_rest_security_flexible' );
+			array_map( 'acf_remove_local_field', $field_keys );
+			acf_get_store( 'fields' )->reset();
+
+			$field = array(
+				'key'     => 'field_test_rest_flexible',
+				'name'    => 'test_rest_flexible',
+				'type'    => 'flexible_content',
+				'layouts' => $layouts,
+			);
+			if ( $in_repeater ) {
+				$field = array(
+					'key'        => 'field_test_rest_flexible_repeater',
+					'name'       => 'test_rest_flexible_repeater',
+					'type'       => 'repeater',
+					'sub_fields' => array( $field ),
+				);
+			}
+
+			acf_add_local_field_group(
+				array_merge(
+					$this->test_field_group,
+					array(
+						'key'    => 'group_test_rest_security_flexible',
+						'fields' => array( $field ),
+					)
+				)
+			);
+
+			return $field;
+		};
+
+		// The rows are saved while their layout name is still unique.
+		$field = $register( array( $layout ) );
+		update_field(
+			$field['key'],
+			$in_repeater ? array( array( 'field_test_rest_flexible' => $rows ) ) : $rows,
+			$this->test_post_id
+		);
+		if ( $duplicate_layout ) {
+			$register( array( $text_layout, $layout ) );
+		}
+
+		$request_prop = $this->reflection->getProperty( 'request' );
+		$request_prop->setAccessible( true );
+		$request_prop->setValue( $this->rest_api, $this->get_mock_post_request() );
+
+		$loaded = array();
+		foreach ( array( 'light', 'standard' ) as $format ) {
+			$request = new WP_REST_Request( 'GET', '/wp/v2/posts/' . $this->test_post_id );
+			$request->set_param( 'acf_format', $format );
+			$result = $this->rest_api->load_fields( array( 'id' => $this->test_post_id ), 'acf', $request, 'post' );
+
+			foreach ( array( $result[ $field['name'] ], $result[ $field['name'] . '_source' ]['formatted_value'] ) as $value ) {
+				$loaded[ $format ][] = $in_repeater ? $value[0]['test_rest_flexible'] : $value;
+			}
+		}
+
+		acf_remove_local_field_group( 'group_test_rest_security_flexible' );
+		array_map( 'acf_remove_local_field', $field_keys );
+
+		return $loaded;
+	}
+
+	/**
 	 * User subfields in Flexible Content rows are reduced to IDs in the REST value and its source.
 	 *
-	 * @dataProvider flexible_content_user_provider
+	 * @dataProvider flexible_content_layout_provider
 	 *
 	 * @param string  $text_name        Name of the Text subfield next to the User subfields.
 	 * @param boolean $duplicate_layout Whether an earlier layout takes the same name once the row is saved.
@@ -825,17 +919,6 @@ class Test_ACF_Rest_Api extends BaseTestCase {
 			)
 		);
 
-		$text_layout = array(
-			'key'        => 'layout_test_rest_flexible_text',
-			'name'       => 'user_layout',
-			'sub_fields' => array(
-				array(
-					'key'  => 'field_test_rest_flexible_other',
-					'name' => 'other',
-					'type' => 'text',
-				),
-			),
-		);
 		$user_layout = array(
 			'key'        => 'layout_test_rest_flexible_user',
 			'name'       => 'user_layout',
@@ -859,49 +942,7 @@ class Test_ACF_Rest_Api extends BaseTestCase {
 				),
 			),
 		);
-		$field_keys  = array(
-			'field_test_rest_flexible',
-			'field_test_rest_flexible_repeater',
-			'field_test_rest_flexible_other',
-			'field_test_rest_flexible_text',
-			'field_test_rest_flexible_user_object',
-			'field_test_rest_flexible_user_array',
-		);
-
-		$register = function ( $layouts ) use ( $in_repeater, $field_keys ) {
-			acf_remove_local_field_group( 'group_test_rest_security_flexible_user' );
-			array_map( 'acf_remove_local_field', $field_keys );
-			acf_get_store( 'fields' )->reset();
-
-			$field = array(
-				'key'     => 'field_test_rest_flexible',
-				'name'    => 'test_rest_flexible',
-				'type'    => 'flexible_content',
-				'layouts' => $layouts,
-			);
-			if ( $in_repeater ) {
-				$field = array(
-					'key'        => 'field_test_rest_flexible_repeater',
-					'name'       => 'test_rest_flexible_repeater',
-					'type'       => 'repeater',
-					'sub_fields' => array( $field ),
-				);
-			}
-
-			acf_add_local_field_group(
-				array_merge(
-					$this->test_field_group,
-					array(
-						'key'    => 'group_test_rest_security_flexible_user',
-						'fields' => array( $field ),
-					)
-				)
-			);
-
-			return $field;
-		};
-
-		$value = array(
+		$rows        = array(
 			array(
 				'acf_fc_layout'                        => 'user_layout',
 				'field_test_rest_flexible_text'        => 'not_a_layout',
@@ -909,20 +950,6 @@ class Test_ACF_Rest_Api extends BaseTestCase {
 				'field_test_rest_flexible_user_array'  => $user_id,
 			),
 		);
-		if ( $in_repeater ) {
-			$value = array( array( 'field_test_rest_flexible' => $value ) );
-		}
-
-		// The row is saved while its layout name is still unique.
-		$field = $register( array( $user_layout ) );
-		update_field( $field['key'], $value, $this->test_post_id );
-		if ( $duplicate_layout ) {
-			$register( array( $text_layout, $user_layout ) );
-		}
-
-		$request_prop = $this->reflection->getProperty( 'request' );
-		$request_prop->setAccessible( true );
-		$request_prop->setValue( $this->rest_api, $this->get_mock_post_request() );
 
 		// The test environment has no users table to query.
 		$shim_user_query = static function ( $results, $query ) {
@@ -931,41 +958,261 @@ class Test_ACF_Rest_Api extends BaseTestCase {
 		};
 		add_filter( 'users_pre_query', $shim_user_query, 10, 2 );
 
-		$results = array();
-		foreach ( array( 'light', 'standard' ) as $format ) {
-			$request = new WP_REST_Request( 'GET', '/wp/v2/posts/' . $this->test_post_id );
-			$request->set_param( 'acf_format', $format );
-			$results[ $format ] = $this->rest_api->load_fields( array( 'id' => $this->test_post_id ), 'acf', $request, 'post' );
-		}
+		$loaded = $this->load_flexible_content_rows_for_rest( $user_layout, $rows, $duplicate_layout, $in_repeater );
 
 		remove_filter( 'users_pre_query', $shim_user_query, 10 );
 		wp_delete_user( $user_id );
-		acf_remove_local_field_group( 'group_test_rest_security_flexible_user' );
-		array_map( 'acf_remove_local_field', $field_keys );
 
-		foreach ( $results as $format => $result ) {
-			foreach ( array( $result[ $field['name'] ], $result[ $field['name'] . '_source' ]['formatted_value'] ) as $rows ) {
-				$row = $in_repeater ? $rows[0]['test_rest_flexible'][0] : $rows[0];
-
-				$this->assertSame( 'not_a_layout', $row[ $text_name ], "Failed in {$format} format." );
-				$this->assertSame( $user_id, $row['user_object'], "Failed in {$format} format." );
-				$this->assertSame( $user_id, $row['user_array'], "Failed in {$format} format." );
+		foreach ( $loaded as $format => $values ) {
+			foreach ( $values as $rows ) {
+				$this->assertSame( 'not_a_layout', $rows[0][ $text_name ], "Failed in {$format} format." );
+				$this->assertSame( $user_id, $rows[0]['user_object'], "Failed in {$format} format." );
+				$this->assertSame( $user_id, $rows[0]['user_array'], "Failed in {$format} format." );
 			}
 		}
 	}
 
 	/**
-	 * Data provider for Flexible Content rows holding User subfields.
+	 * Relationship subfields in Flexible Content rows are reduced to IDs when the visitor can't read the post they point to.
+	 *
+	 * @dataProvider flexible_content_layout_provider
+	 *
+	 * @param string  $text_name        Name of the Text subfield next to the Relationship subfield.
+	 * @param boolean $duplicate_layout Whether an earlier layout takes the same name once the rows are saved.
+	 * @param boolean $in_repeater      Whether the Flexible Content field sits inside a Repeater.
+	 */
+	public function test_load_fields_reduces_unreadable_references_in_flexible_content( $text_name, $duplicate_layout, $in_repeater ) {
+		wp_set_current_user( 0 );
+
+		$unreadable = array(
+			'draft'     => array( 'post_status' => 'draft' ),
+			'private'   => array( 'post_status' => 'private' ),
+			'scheduled' => array(
+				'post_status' => 'future',
+				'post_date'   => '2099-01-01 00:00:00',
+			),
+			'protected' => array(
+				'post_status'   => 'publish',
+				'post_password' => 'secret',
+			),
+		);
+		$post_ids   = array();
+		foreach ( array_merge( $unreadable, array( 'published' => array( 'post_status' => 'publish' ) ) ) as $name => $postarr ) {
+			$post_ids[ $name ] = wp_insert_post( array_merge( array( 'post_title' => "Reference {$name}" ), $postarr ) );
+		}
+		$published = get_post( $post_ids['published'] );
+
+		$reference_layout = array(
+			'key'        => 'layout_test_rest_flexible_reference',
+			'name'       => 'reference_layout',
+			'sub_fields' => array(
+				array(
+					'key'  => 'field_test_rest_flexible_text',
+					'name' => $text_name,
+					'type' => 'text',
+				),
+				array(
+					'key'           => 'field_test_rest_flexible_related',
+					'name'          => 'related',
+					'type'          => 'relationship',
+					'return_format' => 'object',
+				),
+			),
+		);
+		$rows             = array();
+		foreach ( $post_ids as $post_id ) {
+			$rows[] = array(
+				'acf_fc_layout'                    => 'reference_layout',
+				'field_test_rest_flexible_text'    => 'not_a_layout',
+				'field_test_rest_flexible_related' => array( $post_id ),
+			);
+		}
+
+		// The test environment has no posts table to query.
+		$shim_post_query = static function ( $posts, $query ) {
+			return $query->get( 'post__in' ) ? array_map( 'get_post', $query->get( 'post__in' ) ) : $posts;
+		};
+		add_filter( 'posts_pre_query', $shim_post_query, 10, 2 );
+
+		$loaded = $this->load_flexible_content_rows_for_rest( $reference_layout, $rows, $duplicate_layout, $in_repeater );
+
+		remove_filter( 'posts_pre_query', $shim_post_query, 10 );
+		array_map( 'wp_delete_post', $post_ids, array_fill( 0, count( $post_ids ), true ) );
+
+		foreach ( $loaded as $format => $values ) {
+			foreach ( $values as $rows ) {
+				foreach ( array_keys( $unreadable ) as $index => $name ) {
+					$this->assertSame( array( $post_ids[ $name ] ), $rows[ $index ]['related'], "Failed for the {$name} post in {$format} format." );
+				}
+			}
+		}
+
+		// A post the visitor can read stays expanded wherever the standard format applies.
+		$this->assertSame( array( $post_ids['published'] ), $loaded['light'][0][4]['related'] );
+		foreach ( array( $loaded['light'][1], $loaded['standard'][0], $loaded['standard'][1] ) as $rows ) {
+			$this->assertEquals( array( $published ), $rows[4]['related'] );
+		}
+	}
+
+	/**
+	 * Data provider for the ways a Flexible Content row can end up matched to the wrong layout.
 	 *
 	 * @return array
 	 */
-	public function flexible_content_user_provider() {
+	public function flexible_content_layout_provider() {
 		return array(
 			'regular layout'                          => array( 'note', false, false ),
 			'subfield named like the layout key'      => array( 'acf_fc_layout', false, false ),
 			'earlier layout with the same name'       => array( 'note', true, false ),
 			'subfield named like the key in repeater' => array( 'acf_fc_layout', false, true ),
 		);
+	}
+
+	/**
+	 * Image and File fields that return an array or URL only expose attachments the visitor can read, at the top
+	 * level and inside Group, Repeater and Flexible Content fields. Gallery fields return IDs in the default format.
+	 */
+	public function test_load_fields_reduces_unreadable_attachments() {
+		$sub_fields = static function ( $prefix ) {
+			$fields = array();
+			foreach ( array( 'image_array', 'image_url', 'file_array', 'file_url' ) as $name ) {
+				list( $type, $return_format ) = explode( '_', $name );
+				$fields[]                     = array(
+					'key'           => "field_test_rest_media_{$prefix}_{$name}",
+					'name'          => $name,
+					'type'          => $type,
+					'return_format' => $return_format,
+				);
+			}
+			return $fields;
+		};
+		$fields     = array(
+			array(
+				'key'        => 'field_test_rest_media_group',
+				'name'       => 'media_group',
+				'type'       => 'group',
+				'sub_fields' => $sub_fields( 'group' ),
+			),
+			array(
+				'key'        => 'field_test_rest_media_repeater',
+				'name'       => 'media_repeater',
+				'type'       => 'repeater',
+				'sub_fields' => $sub_fields( 'repeater' ),
+			),
+			array(
+				'key'     => 'field_test_rest_media_flexible',
+				'name'    => 'media_flexible',
+				'type'    => 'flexible_content',
+				'layouts' => array(
+					array(
+						'key'        => 'layout_test_rest_media',
+						'name'       => 'media',
+						'sub_fields' => $sub_fields( 'flexible' ),
+					),
+				),
+			),
+			array(
+				'key'           => 'field_test_rest_media_gallery',
+				'name'          => 'gallery',
+				'type'          => 'gallery',
+				'return_format' => 'array',
+			),
+		);
+		$fields     = array_merge( $sub_fields( 'top' ), $fields );
+		acf_add_local_field_group(
+			array_merge(
+				$this->test_field_group,
+				array(
+					'key'    => 'group_test_rest_security_media',
+					'fields' => $fields,
+				)
+			)
+		);
+
+		$request_prop = $this->reflection->getProperty( 'request' );
+		$request_prop->setAccessible( true );
+		$request_prop->setValue( $this->rest_api, $this->get_mock_post_request() );
+
+		wp_set_current_user( 0 );
+
+		foreach ( array( 'private', 'draft', 'publish' ) as $status ) {
+			$parent_id     = wp_insert_post(
+				array(
+					'post_title'  => "Media parent {$status}",
+					'post_status' => $status,
+				)
+			);
+			$attachment_id = wp_insert_attachment(
+				array(
+					'post_title'     => "SECRET_TITLE_{$status}",
+					'post_content'   => "SECRET_DESCRIPTION_{$status}",
+					'post_mime_type' => 'image/jpeg',
+					'post_status'    => 'inherit',
+				),
+				"/tmp/secret-file-{$status}.jpg",
+				$parent_id
+			);
+
+			$row = static function ( $prefix ) use ( $sub_fields, $attachment_id ) {
+				return array_fill_keys( array_column( $sub_fields( $prefix ), 'key' ), $attachment_id );
+			};
+			foreach ( $row( 'top' ) as $key => $value ) {
+				update_field( $key, $value, $this->test_post_id );
+			}
+			update_field( 'field_test_rest_media_group', $row( 'group' ), $this->test_post_id );
+			update_field( 'field_test_rest_media_repeater', array( $row( 'repeater' ) ), $this->test_post_id );
+			update_field( 'field_test_rest_media_flexible', array( array( 'acf_fc_layout' => 'media' ) + $row( 'flexible' ) ), $this->test_post_id );
+			update_field( 'field_test_rest_media_gallery', array( $attachment_id ), $this->test_post_id );
+
+			foreach ( array( 'default', 'standard' ) as $format ) {
+				acf_get_store( 'values' )->reset();
+				$request = new WP_REST_Request( 'GET', '/wp/v2/posts/' . $this->test_post_id );
+				if ( 'standard' === $format ) {
+					$request->set_param( 'acf_format', $format );
+				}
+				$result = $this->rest_api->load_fields( array( 'id' => $this->test_post_id ), 'acf', $request, 'post' );
+				$label  = "Failed for the {$status} attachment in the {$format} format";
+
+				$leaves = array(
+					'top level'        => $result,
+					'group'            => $result['media_group'],
+					'repeater'         => $result['media_repeater'][0],
+					'flexible content' => $result['media_flexible'][0],
+				);
+				foreach ( $leaves as $where => $leaf ) {
+					foreach ( array( 'image', 'file' ) as $type ) {
+						if ( 'publish' === $status ) {
+							$this->assertSame( $attachment_id, $leaf[ "{$type}_array" ]['ID'], "{$label} ({$where})." );
+							$this->assertStringContainsString( 'secret-file-publish.jpg', $leaf[ "{$type}_url" ], "{$label} ({$where})." );
+						} else {
+							$this->assertSame( $attachment_id, $leaf[ "{$type}_array" ], "{$label} ({$where})." );
+							$this->assertSame( $attachment_id, $leaf[ "{$type}_url" ], "{$label} ({$where})." );
+						}
+					}
+				}
+
+				if ( 'default' === $format ) {
+					$this->assertSame( array( $attachment_id ), $result['gallery'], "{$label}." );
+				}
+
+				// Covers every value, including the `_source` ones.
+				if ( 'publish' !== $status ) {
+					$json = wp_json_encode( $result );
+					foreach ( array( "SECRET_TITLE_{$status}", "SECRET_DESCRIPTION_{$status}", "secret-file-{$status}" ) as $secret ) {
+						$this->assertStringNotContainsString( $secret, $json, "{$label}." );
+					}
+				}
+			}
+
+			wp_delete_attachment( $attachment_id, true );
+			wp_delete_post( $parent_id, true );
+		}
+
+		acf_remove_local_field_group( 'group_test_rest_security_media' );
+		foreach ( array( 'top', 'group', 'repeater', 'flexible' ) as $prefix ) {
+			array_map( 'acf_remove_local_field', array_column( $sub_fields( $prefix ), 'key' ) );
+		}
+		array_map( 'acf_remove_local_field', array_column( $fields, 'key' ) );
 	}
 
 	// =========================================================================
@@ -980,6 +1227,160 @@ class Test_ACF_Rest_Api extends BaseTestCase {
 		$result = $this->rest_api->update_fields( array(), $post, 'acf', new WP_REST_Request(), 'post' );
 
 		$this->assertTrue( $result, 'Empty data should return true without errors' );
+	}
+
+	/**
+	 * Test update_fields validates values against the field they are saved to, including mapped keys and seamless clones.
+	 */
+	public function test_update_fields_validates_the_resolved_field() {
+		acf_add_local_field_group(
+			array(
+				'key'    => 'group_test_rest_security_clone_source',
+				'title'  => 'REST clone source',
+				'fields' => array(
+					array(
+						'key'  => 'field_test_rest_security_shared_text',
+						'name' => 'shared_text',
+						'type' => 'text',
+					),
+				),
+				'active' => true,
+			)
+		);
+		acf_add_local_field_group(
+			array(
+				'key'          => 'group_test_rest_security_clone',
+				'title'        => 'REST clone',
+				'fields'       => array(
+					array(
+						'key'         => 'field_test_rest_security_badge',
+						'name'        => 'badge',
+						'type'        => 'clone',
+						'clone'       => array( 'field_test_rest_security_shared_text' ),
+						'display'     => 'seamless',
+						'prefix_name' => 1,
+					),
+				),
+				'location'     => $this->test_field_group['location'],
+				'show_in_rest' => true,
+				'active'       => true,
+			)
+		);
+
+		$request_prop = $this->reflection->getProperty( 'request' );
+		$request_prop->setAccessible( true );
+		$request_prop->setValue( $this->rest_api, $this->get_mock_post_request() );
+
+		$writes        = array();
+		$record_writes = static function ( $check, $value ) use ( &$writes ) {
+			$writes[] = $value;
+			return true;
+		};
+		$reject        = static function ( $valid, $value ) {
+			return 'rejected' === $value ? new WP_Error( 'rest_invalid_param', 'Rejected.' ) : $valid;
+		};
+		add_filter( 'acf/pre_update_value', $record_writes, 10, 2 );
+		add_filter( 'acf/validate_rest_value/type=text', $reject, 10, 2 );
+
+		$post    = get_post( $this->test_post_id );
+		$by_name = $this->rest_api->update_fields( array( 'badge_shared_text' => 'rejected' ), $post, 'acf', new WP_REST_Request(), 'post' );
+		$mapped  = $this->rest_api->update_fields(
+			array(
+				'_acf_field_key_map' => array( 'alias' => 'field_test_rest_security_badge_field_test_rest_security_shared_text' ),
+				'alias'              => 'rejected',
+			),
+			$post,
+			'acf',
+			new WP_REST_Request(),
+			'post'
+		);
+		$valid   = $this->rest_api->update_fields( array( 'badge_shared_text' => 'accepted' ), $post, 'acf', new WP_REST_Request(), 'post' );
+
+		remove_filter( 'acf/validate_rest_value/type=text', $reject, 10 );
+		remove_filter( 'acf/pre_update_value', $record_writes, 10 );
+
+		$this->assertInstanceOf( WP_Error::class, $by_name );
+		$this->assertInstanceOf( WP_Error::class, $mapped );
+		$this->assertSame( 400, $mapped->get_error_data()['status'] );
+		$this->assertTrue( $valid );
+		$this->assertSame( array( 'accepted' ), $writes );
+	}
+
+	/**
+	 * Test update_fields checks values sent under a mapped field key against the field's schema.
+	 */
+	public function test_update_fields_checks_mapped_values_against_the_field_schema() {
+		foreach ( array( 'select', 'radio', 'number' ) as $type ) {
+			if ( ! class_exists( 'acf_field_' . $type ) ) {
+				acf_include( 'includes/fields/class-acf-field-' . $type . '.php' );
+			} elseif ( ! acf_get_field_type( $type ) ) {
+				acf_register_field_type( 'acf_field_' . $type );
+			}
+		}
+
+		acf_add_local_field_group(
+			array_merge(
+				$this->test_field_group,
+				array(
+					'key'    => 'group_test_rest_security_mapped_schema',
+					'fields' => array(
+						array(
+							'key'     => 'field_test_rest_mapped_radio',
+							'name'    => 'mapped_radio',
+							'type'    => 'radio',
+							'choices' => array(
+								'red'  => 'Red',
+								'blue' => 'Blue',
+							),
+						),
+						array(
+							'key'  => 'field_test_rest_mapped_number',
+							'name' => 'mapped_number',
+							'type' => 'number',
+							'min'  => 1,
+							'max'  => 10,
+						),
+					),
+				)
+			)
+		);
+
+		$request_prop = $this->reflection->getProperty( 'request' );
+		$request_prop->setAccessible( true );
+		$request_prop->setValue( $this->rest_api, $this->get_mock_post_request() );
+
+		$writes        = array();
+		$record_writes = static function ( $check, $value ) use ( &$writes ) {
+			$writes[] = $value;
+			return true;
+		};
+		add_filter( 'acf/pre_update_value', $record_writes, 10, 2 );
+
+		$post   = get_post( $this->test_post_id );
+		$update = function ( $field_key, $value ) use ( $post ) {
+			return $this->rest_api->update_fields(
+				array(
+					'_acf_field_key_map' => array( 'alias' => $field_key ),
+					'alias'              => $value,
+				),
+				$post,
+				'acf',
+				new WP_REST_Request(),
+				'post'
+			);
+		};
+
+		$bad_choice = $update( 'field_test_rest_mapped_radio', 'green' );
+		$too_big    = $update( 'field_test_rest_mapped_number', 50 );
+		$valid      = $update( 'field_test_rest_mapped_number', 5 );
+
+		remove_filter( 'acf/pre_update_value', $record_writes, 10 );
+
+		$this->assertInstanceOf( WP_Error::class, $bad_choice );
+		$this->assertSame( 400, $bad_choice->get_error_data()['status'] );
+		$this->assertInstanceOf( WP_Error::class, $too_big );
+		$this->assertTrue( $valid );
+		$this->assertEquals( array( 5 ), $writes );
 	}
 
 	/**

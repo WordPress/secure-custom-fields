@@ -1,3 +1,8 @@
+/**
+ * Internal dependencies
+ */
+import { sanitizeBindingValue } from '../bindings/field-processing';
+
 ( () => {
 	'use strict';
 
@@ -59,11 +64,29 @@
 					continue;
 				}
 
+				// `id` is a numeric post ID (core/image requests
+				// /wp/v2/media/<id> with it): bind only an image field's
+				// attachment ID, as on the server.
+				if ( 'id' === attributeName ) {
+					const id = store.getFieldValue( fieldKey );
+					if (
+						'image' === store.getField( fieldKey )?.type &&
+						isScalarValue( id ) &&
+						/^[1-9]\d*$/.test( String( id ) )
+					) {
+						values[ attributeName ] = Number( id );
+					}
+					continue;
+				}
+
 				const value = valueToBindingString(
 					store.getFieldValue( fieldKey )
 				);
 				if ( null !== value ) {
-					values[ attributeName ] = value;
+					values[ attributeName ] = sanitizeBindingValue(
+						attributeName,
+						value
+					);
 				}
 			}
 

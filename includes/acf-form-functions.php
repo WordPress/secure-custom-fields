@@ -184,6 +184,10 @@ function _acf_save_submitted_values( callable $callback ) {
 		return $callback();
 	} finally {
 		acf_set_data( 'acf_saving_submitted_values', $was_saving_submitted );
+
+		if ( ! $was_saving_submitted ) {
+			acf_set_data( 'acf_stored_choice_values', array() );
+		}
 	}
 }
 
@@ -259,6 +263,21 @@ function acf_get_field_root_key( $field, $base = 'acf' ) {
  */
 function _acf_get_field_list_nonce_action( $render_id, $csv ) {
 	return 'acf/fields/' . $render_id . '/' . hash( 'sha256', $csv );
+}
+
+/**
+ * Returns the nonce action a field's AJAX requests are signed with, bound to the object it was rendered for.
+ *
+ * @since SCF 6.9.11
+ * @access private
+ *
+ * @param string     $field_type The field type.
+ * @param string     $field_key  The field key.
+ * @param int|string $post_id    The ACF post ID the field was rendered for, as sent back by the JS.
+ * @return string
+ */
+function _acf_get_field_object_nonce_action( $field_type, $field_key, $post_id ) {
+	return 'acf_field_' . $field_type . '_' . $field_key . '/' . $post_id;
 }
 
 /**

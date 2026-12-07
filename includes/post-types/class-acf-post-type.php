@@ -75,6 +75,7 @@ if ( ! class_exists( 'ACF_Post_Type' ) ) {
 
 			add_action( 'acf/init', array( $this, 'register_post_types' ), 6 );
 			add_filter( 'enter_title_here', array( $this, 'enter_title_here' ), 10, 2 );
+			add_filter( 'wp_insert_post_data', array( $this, 'keep_stored_meta_box_callbacks_in_post_data' ), 9, 2 );
 		}
 
 		/**
@@ -795,12 +796,25 @@ if ( ! class_exists( 'ACF_Post_Type' ) ) {
 		 */
 		public function update_post( $post ) {
 			if ( ! acf_get_data( 'skip_internal_post_sanitization' ) && ! acf_get_setting( 'enable_meta_box_cb_edit' ) ) {
-				$existing_post = ! empty( $post['ID'] ) ? $this->get_raw_post( $post['ID'] ) : false;
-
-				$post['register_meta_box_cb'] = ( is_array( $existing_post ) && ! empty( $existing_post['register_meta_box_cb'] ) ) ? (string) $existing_post['register_meta_box_cb'] : '';
+				$post = $this->keep_stored_meta_box_callbacks( $post, ! empty( $post['ID'] ) ? $this->get_raw_post( $post['ID'] ) : false );
 			}
 
 			return parent::update_post( $post );
+		}
+
+		/**
+		 * Returns the post type settings with the stored meta box callback.
+		 *
+		 * @since SCF 6.9.11
+		 *
+		 * @param array       $post          The settings being saved.
+		 * @param array|false $existing_post The stored raw post type, or false for a new one.
+		 * @return array
+		 */
+		public function keep_stored_meta_box_callbacks( array $post, $existing_post ) {
+			$post['register_meta_box_cb'] = ( is_array( $existing_post ) && ! empty( $existing_post['register_meta_box_cb'] ) ) ? (string) $existing_post['register_meta_box_cb'] : '';
+
+			return $post;
 		}
 
 		/**

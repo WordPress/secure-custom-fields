@@ -39,6 +39,20 @@ class Test_Form_Front_Authorization extends BaseTestCase {
 	private $post_ids = array();
 
 	/**
+	 * Block types registered by the current test.
+	 *
+	 * @var string[]
+	 */
+	private $block_names = array();
+
+	/**
+	 * Local field group keys registered by the current test.
+	 *
+	 * @var string[]
+	 */
+	private $group_keys = array();
+
+	/**
 	 * Hooks registered by the current test.
 	 *
 	 * @var array[]
@@ -79,6 +93,18 @@ class Test_Form_Front_Authorization extends BaseTestCase {
 		foreach ( array_reverse( $this->field_keys ) as $field_key ) {
 			acf_remove_local_field( $field_key );
 		}
+
+		foreach ( $this->group_keys as $group_key ) {
+			acf_remove_local_field_group( $group_key );
+		}
+
+		foreach ( $this->block_names as $block_name ) {
+			acf_remove_block_type( $block_name );
+			if ( WP_Block_Type_Registry::get_instance()->is_registered( $block_name ) ) {
+				unregister_block_type( $block_name );
+			}
+		}
+		acf_get_store( 'block-meta-values' )->reset();
 
 		foreach ( array_unique( $this->post_ids ) as $post_id ) {
 			wp_delete_post( $post_id, true );
@@ -1468,6 +1494,103 @@ class Test_Form_Front_Authorization extends BaseTestCase {
 	}
 
 	/**
+	 * Provides form submitters, whether the form creates the post, and whether their block fields are saved.
+	 *
+	 * @return array
+	 */
+	public function block_meta_submitter_provider(): array {
+		return array(
+			'anonymous visitor, existing post' => array( '', false, false ),
+			'subscriber, existing post'        => array( 'subscriber', false, false ),
+			'anonymous visitor, new post'      => array( '', true, false ),
+			'subscriber, new post'             => array( 'subscriber', true, false ),
+			// Creating posts doesn't grant writing to someone else's existing post.
+			'contributor, existing post'       => array( 'contributor', false, false ),
+			// Contributors can create posts, so they control the new post's content, block fields included.
+			'contributor, new post'            => array( 'contributor', true, true ),
+		);
+	}
+
+	/**
+	 * Post content submitted through a form only saves the fields of a post meta block for users who
+	 * can edit the form's post or, when the form creates the post, can create posts of its type.
+	 *
+	 * @dataProvider block_meta_submitter_provider
+	 *
+	 * @param string $role     The submitter's role, or empty for a logged-out visitor.
+	 * @param bool   $new_post Whether the form creates a post instead of updating one.
+	 * @param bool   $saved    Whether the block fields are saved.
+	 * @return void
+	 */
+	public function test_post_content_saves_block_meta_only_with_permission_to_write_the_post( string $role, bool $new_post, bool $saved ): void {
+		$field_key  = 'field_front_block_meta_rendered';
+		$field_name = 'front_block_meta_rendered';
+		$post_id    = $new_post ? 'new_post' : $this->create_post( 'Block meta target' );
+
+		$this->register_text_field( $field_key, $field_name );
+		$this->ensure_wysiwyg_field_type();
+		$this->register_post_meta_block( 'front-meta-block', 'field_front_block_secret', 'front_block_secret' );
+
+		if ( $role ) {
+			wp_set_current_user(
+				wp_insert_user(
+					array(
+						'user_login' => 'front-block-meta-' . $role . ( $new_post ? '-new' : '' ),
+						'user_pass'  => 'password',
+						'role'       => $role,
+					)
+				)
+			);
+		}
+
+		$request = $this->render_request(
+			array(
+				'id'           => 'front-block-meta',
+				'post_id'      => $post_id,
+				'new_post'     => array(
+					'post_type'   => 'post',
+					'post_status' => 'publish',
+				),
+				'fields'       => array( $field_key ),
+				'post_content' => true,
+				'kses'         => false,
+				'honeypot'     => false,
+				'return'       => '',
+			)
+		);
+
+		// WorDBless stores the slashed post data, which acf_save_block_meta_values() can't parse.
+		$this->add_test_hook( 'wp_insert_post_data', 'wp_unslash', 9 );
+		$this->add_test_hook(
+			'acf/submit_form',
+			function ( $form, $saved_post_id ) use ( &$post_id ) {
+				$post_id          = (int) $saved_post_id;
+				$this->post_ids[] = $post_id;
+			},
+			10,
+			2
+		);
+
+		// Request data is slashed, as WordPress does for $_POST.
+		$this->submit_request(
+			$request,
+			wp_slash(
+				array(
+					'_post_content' => '<!-- wp:acf/front-meta-block {"id":"block_front_meta","name":"acf/front-meta-block","data":{"front_block_secret":"injected"}} /-->',
+					$field_key      => 'rendered value',
+				)
+			)
+		);
+
+		$this->assertStringContainsString( 'wp:acf/front-meta-block', get_post_field( 'post_content', $post_id ) );
+		$this->assertSame( $saved ? 'injected' : '', get_post_meta( $post_id, 'front_block_secret', true ) );
+
+		if ( ! $saved ) {
+			$this->assertSame( 'rendered value', get_post_meta( $post_id, $field_name, true ) );
+		}
+	}
+
+	/**
 	 * Direct submit_form($form) calls keep their existing global and hook behavior.
 	 *
 	 * @return void
@@ -1833,6 +1956,53 @@ class Test_Form_Front_Authorization extends BaseTestCase {
 
 		$this->field_keys[] = $parent_key;
 		$this->field_keys[] = $child_key;
+	}
+
+	/**
+	 * Registers a block that saves its fields to post meta, with one text field located on it.
+	 *
+	 * @param string $block_name The block name, without the `acf/` namespace.
+	 * @param string $key        Field key.
+	 * @param string $name       Field name.
+	 * @return void
+	 */
+	private function register_post_meta_block( string $block_name, string $key, string $name ): void {
+		// Location types, including the block rule, are loaded on init, which WorDBless doesn't fire.
+		acf_init();
+
+		acf_register_block_type(
+			array(
+				'name'          => $block_name,
+				'title'         => $block_name,
+				'use_post_meta' => true,
+			)
+		);
+		acf_add_local_field_group(
+			array(
+				'key'      => 'group_' . $key,
+				'title'    => $block_name,
+				'fields'   => array(
+					array(
+						'key'  => $key,
+						'name' => $name,
+						'type' => 'text',
+					),
+				),
+				'location' => array(
+					array(
+						array(
+							'param'    => 'block',
+							'operator' => '==',
+							'value'    => 'acf/' . $block_name,
+						),
+					),
+				),
+			)
+		);
+
+		$this->block_names[] = 'acf/' . $block_name;
+		$this->group_keys[]  = 'group_' . $key;
+		$this->field_keys[]  = $key;
 	}
 
 	/**

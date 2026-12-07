@@ -353,6 +353,125 @@ class Test_ACF_REST_Reference_Sanitization extends BaseTestCase {
 		);
 	}
 
+	/**
+	 * Flexible Content rows are reduced by the layout they were saved with: the last one when layouts share a name.
+	 */
+	public function test_flexible_content_rows_use_their_stored_layout() {
+		$image       = $this->field( 'image' );
+		$post_object = $this->field( 'post_object' );
+		$text        = $this->field( 'text' );
+
+		$flexible = array(
+			'key'     => 'field_flexible',
+			'name'    => 'test_flexible',
+			'_name'   => 'test_flexible',
+			'type'    => 'flexible_content',
+			'layouts' => array(
+				array(
+					'name'       => 'layout',
+					'sub_fields' => array( $text ),
+				),
+				array(
+					'name'       => 'layout',
+					'sub_fields' => array( $image ),
+				),
+			),
+		);
+		$expanded = array(
+			array(
+				'acf_fc_layout' => 'layout',
+				'test_image'    => array( 'ID' => $this->draft_id ),
+			),
+		);
+		$raw      = array(
+			array(
+				'acf_fc_layout'    => 'layout',
+				'field_test_image' => $this->draft_id,
+			),
+		);
+		$reduced  = array(
+			array(
+				'acf_fc_layout' => 'layout',
+				'test_image'    => $this->draft_id,
+			),
+		);
+
+		$this->assertSame( $reduced, acf_rest_sanitize_reference_data( $expanded, $raw, $flexible ), 'Layouts sharing a name' );
+
+		$group = array(
+			'key'        => 'field_group',
+			'type'       => 'group',
+			'sub_fields' => array( $flexible ),
+		);
+		$this->assertSame(
+			array( 'test_flexible' => $reduced ),
+			acf_rest_sanitize_reference_data( array( 'test_flexible' => $expanded ), array( 'field_flexible' => $raw ), $group ),
+			'Layouts sharing a name inside a Group'
+		);
+
+		$readable = array(
+			array(
+				'acf_fc_layout' => 'layout',
+				'test_image'    => array( 'ID' => $this->public_id ),
+			),
+		);
+		$this->assertSame(
+			$readable,
+			acf_rest_sanitize_reference_data(
+				$readable,
+				array(
+					array(
+						'acf_fc_layout'    => 'layout',
+						'field_test_image' => $this->public_id,
+					),
+				),
+				$flexible
+			),
+			'Readable references stay expanded'
+		);
+
+		$flexible['layouts'] = array(
+			array(
+				'name'       => 'layout',
+				'sub_fields' => array(
+					array_merge(
+						$text,
+						array(
+							'name'  => 'acf_fc_layout',
+							'_name' => 'acf_fc_layout',
+						)
+					),
+					$post_object,
+				),
+			),
+		);
+		$this->assertSame(
+			array(
+				array(
+					'acf_fc_layout'    => 'not a layout',
+					'test_post_object' => $this->private_id,
+				),
+			),
+			acf_rest_sanitize_reference_data(
+				array(
+					array(
+						'acf_fc_layout'    => 'not a layout',
+						'test_post_object' => get_post( $this->private_id ),
+					),
+				),
+				array(
+					array(
+						'acf_fc_layout'          => 'layout',
+						'field_test_text'        => 'not a layout',
+						'field_test_post_object' => $this->private_id,
+					),
+				),
+				$flexible
+			),
+			'Subfield named like the layout key'
+		);
+	}
+
 	// =========================================================================
 	// Wiring
 	// =========================================================================
@@ -422,10 +541,53 @@ class Test_ACF_REST_Reference_Sanitization extends BaseTestCase {
 	}
 
 	/**
-	 * Light formatting is left alone.
+	 * Light formatting is left alone for fields other than Image and File.
 	 */
 	public function test_light_format_is_not_changed() {
-		$this->assertSame( 'light value', acf_rest_apply_reference_sanitizer( 'light value', $this->public_id, $this->field( 'file' ), $this->draft_id, 'light' ) );
+		foreach ( array( 'relationship', 'post_object', 'gallery', 'icon_picker', 'group', 'repeater', 'flexible_content' ) as $type ) {
+			$this->assertSame( 'light value', acf_rest_apply_reference_sanitizer( 'light value', $this->public_id, $this->field( $type ), $this->draft_id, 'light' ), $type );
+		}
+	}
+
+	/**
+	 * Light formatting keeps media the visitor can read whose post type isn't shown in the REST API.
+	 */
+	public function test_light_format_keeps_readable_media_of_post_types_hidden_from_rest() {
+		register_post_type(
+			'scf_no_rest',
+			array(
+				'public'       => true,
+				'show_in_rest' => false,
+			)
+		);
+		$parent_id     = wp_insert_post(
+			array(
+				'post_title'  => 'Published, not in REST',
+				'post_status' => 'publish',
+				'post_type'   => 'scf_no_rest',
+			)
+		);
+		$attachment_id = wp_insert_attachment(
+			array(
+				'post_title'     => 'Media',
+				'post_mime_type' => 'image/jpeg',
+				'post_status'    => 'inherit',
+			),
+			'media.jpg',
+			$parent_id
+		);
+		$expanded      = array(
+			'ID'  => $attachment_id,
+			'url' => 'https://example.test/media.jpg',
+		);
+
+		$value = acf_rest_apply_reference_sanitizer( $expanded, $this->public_id, $this->field( 'image' ), $attachment_id, 'light' );
+
+		wp_delete_post( $attachment_id, true );
+		wp_delete_post( $parent_id, true );
+		unregister_post_type( 'scf_no_rest' );
+
+		$this->assertSame( $expanded, $value );
 	}
 
 	// =========================================================================
