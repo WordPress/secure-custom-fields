@@ -51,6 +51,48 @@ This plugin builds upon and is a fork of the previous work done by the contribut
 
 
 == Changelog ==
+= 6.9.11 =
+*Release Date 7th December 2026*
+
+*Security*
+
+- REST responses reduce posts and attachments the current user can't read to IDs in every Flexible Content row.
+- In the default REST format, Image and File fields that return an array or URL return only the attachment ID when the current user can't read the attachment, including inside Group, Repeater and Flexible Content fields. Attachments the user can read keep the field's return format.
+- File, Image and Gallery fields don't save newly selected media the current user cannot read, such as media attached to a private or draft post, and show a validation error for it in forms that validate before saving. Media the user cannot read shows as "(Restricted item)" instead of its title, filename and URL. Existing selections are kept when saving.
+- The Inactive post status that SCF uses for disabled field groups, post types, taxonomies and options pages is no longer public, so users who cannot publish can no longer use it to make their posts visible on the site.
+- WYSIWYG field values that are stored as an array instead of text are escaped when output with `the_field()`, `the_sub_field()`, the `[acf]` shortcode or Block Bindings.
+- The WYSIWYG field script no longer renames an editor whose ID contains characters other than letters, digits, underscores and hyphens, so markup that only looks like an SCF field cannot be rewritten into active HTML.
+- The Tab, Accordion, Flexible Content, Checkbox, Taxonomy, Repeater, Relationship, Gallery and Icon Picker field scripts escape values read from the page before building HTML with them, so markup that only looks like an SCF field cannot inject scripts.
+- The block inline editing toolbar removes scripts, event handlers and frames from toolbar and field icons read from the block preview before showing them.
+- Block previews in the editor only decode JSON attribute values on `<InnerBlocks>`. On other elements the value stays the text the server rendered, so a field value such as a link address cannot change meaning in the editor.
+- User fields with a role filter show stored users without one of those roles as "(Restricted item)" to users who can't list users, instead of their name and login. The stored value is kept.
+- The media modal and the legacy media screens show an attachment's fields and their values only to users who can edit that attachment.
+- In the block editor, a block's `id` attribute can only be bound to an Image field, and only receives a numeric attachment ID.
+- In the block editor, field values bound to rich text block attributes (such as a paragraph's content) are sanitized before they are shown, as they already were on the front end.
+- Disabled Flexible Content rows are only returned on admin-ajax.php and admin-post.php requests to users who can edit the content they belong to.
+- Submitted File and Image field values attach an existing media item to the post being saved only if the user uploaded it or can edit it. Files uploaded with the form are still attached.
+- Users who can't edit meta box callbacks now keep the stored callbacks however a post type or taxonomy is saved, including through the WordPress post editor, quick edit, XML-RPC and imports, not only through the SCF settings screen.
+- The shortcode and the field binding don't output a field selected by key when the value stored under its name belongs to another field of the same name.
+- User field query filters, such as acf/fields/user/query, also apply when a User field's users are listed through the generic user query AJAX action.
+- Repeater, Flexible Content, Group and Clone sub-field values submitted by name instead of key are validated, as they were already saved.
+- Blocks that load their fields from post meta don't show the values of a password-protected post until the password is entered, unless the user can edit the post.
+- An options page checks the user's capability for that page before it loads or saves, including a sub-page whose parent redirects to its first child.
+- Validation errors are only skipped for the block editor's metabox save on post.php, not for any form posted with a meta-box-loader query argument.
+- Sub field values of disabled Flexible Content rows are no longer returned when loaded by their full name, for example through Block Bindings, the `[acf]` shortcode or `get_field()`, outside the editor.
+- Saving a Flexible Content field from a front-end form keeps the disabled rows that the form doesn't show, with their content and disabled state, instead of overwriting or re-enabling them.
+- File type and size limits on uploads from the basic uploader are checked against the field whose nonce was verified, not a field named in the request.
+- Fields can no longer change or delete the post meta WordPress uses to find and delete an attachment's files (`_wp_attached_file`, `_wp_attachment_metadata` and `_wp_attachment_backup_sizes`), so deleting an attachment only deletes its own files.
+- Blocks that save their fields to post meta only save those values when the post is saved by a user who can edit it (before or after the save) or who creates it and can create posts of its type, or when it is saved from WP-CLI or cron. Front-end forms that accept post content no longer write block fields for visitors and other users without that permission. Code that inserts posts with such blocks for visitors can return true from the `acf/is_trusted_save_context` filter only around its own insert, since the filter also turns off other permission checks.
+- Field values saved through the REST API are validated against the field they are saved to.
+- The `[acf]` shortcode no longer runs in text that comment, Query Title and RSS blocks print into post content or block widgets.
+- Checkbox, Radio Button and Select fields that save custom values to their choices only add the values that are new in the current save, not values already stored on the object, which may have been entered by a user who can't change the field's choices.
+- Post Object, Relationship and Page Link fields check post IDs sent to the REST API as numeric strings, such as "28", against the field's post type and taxonomy filters, as they already did for numbers.
+
+*Fixes*
+
+- Loading the next page of a paginated Repeater on an Options Page works again, instead of failing with "Sorry, you do not have permission to do that."
+- With the datastore enabled, field values changed in the block editor are saved instead of keeping the old values.
+
 = 6.9.10 =
 *Release Date 20th November 2026*
 
@@ -572,6 +614,9 @@ Revert from 6.5.2.
 * Security - SCF defined Post Type and Taxonomy metabox callbacks no longer have access to $_POST data. (Thanks to the Automattic Security Team for the disclosure)
 
 == Upgrade Notice ==
+
+= 6.9.11 =
+Security: File, Image and Gallery fields hide and reject media the user can't read, and blocks only save their fields to post meta for users who can edit the post.
 
 = 6.9.10 =
 Security: fields registered in code or loaded from Local JSON must enable "Allow Access to Value in Editor UI" (`allow_in_bindings`) to be used with the `[acf]` shortcode or Block Bindings. Abilities are now on by default, and generated ability names include the object type.
