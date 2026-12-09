@@ -56,6 +56,7 @@ This plugin builds upon and is a fork of the previous work done by the contribut
 *Fixes*
 
 - A field list with more than one seamless Clone field now expands all of them. Before, the values of the second and later seamless clones were returned nested under the clone's name, for example in a Flexible Content layout.
+- In the site editor, blocks share one request to load the field list for a template's post type, instead of sending one request per block. If the request fails, the block settings show a Retry button.
 
 = 6.9.11 =
 *Release Date 7th December 2026*
