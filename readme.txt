@@ -51,6 +51,12 @@ This plugin builds upon and is a fork of the previous work done by the contribut
 
 
 == Changelog ==
+= 6.9.12 =
+
+*Fixes*
+
+- A field list with more than one seamless Clone field now expands all of them. Before, the values of the second and later seamless clones were returned nested under the clone's name, for example in a Flexible Content layout.
+
 = 6.9.11 =
 *Release Date 7th December 2026*
 
