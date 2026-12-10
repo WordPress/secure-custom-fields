@@ -118,6 +118,10 @@ async function createFieldGroup( page, admin, options ) {
 		'select[id^="acf_fields-field_"][id$="-type"]'
 	);
 	await fieldTypeSelect.selectOption( fieldType );
+	await waitForFieldTypeSettings(
+		page.locator( '.acf-field-object' ).first(),
+		fieldType
+	);
 
 	// Run custom configuration if provided
 	if ( configure ) {
@@ -133,6 +137,67 @@ async function createFieldGroup( page, admin, options ) {
 	// Verify success
 	const successNotice = page.locator( '.updated.notice' );
 	await successNotice.waitFor( { state: 'visible', timeout: 5000 } );
+}
+
+/**
+ * Wait until the settings for a newly selected field type have loaded.
+ *
+ * Changing a field's type swaps its settings after a short delay, loading the
+ * new ones over AJAX. Publishing before that finishes saves the old type's
+ * settings, such as a Text field's empty default value.
+ *
+ * @param {import('@playwright/test').Locator} fieldObject The field's `.acf-field-object` element.
+ * @param {string}                             type        The selected field type.
+ */
+async function waitForFieldTypeSettings( fieldObject, type ) {
+	const page = fieldObject.page();
+	const element = await fieldObject.elementHandle();
+	await page.waitForFunction(
+		( { el, fieldType } ) =>
+			el.getAttribute( 'data-type' ) === fieldType &&
+			! el.querySelector( '.acf-loading' ),
+		{ el: element, fieldType: type }
+	);
+}
+
+/**
+ * Set the label and type of the last field in the field group editor.
+ *
+ * @param {import('@playwright/test').Page} page  Playwright page object.
+ * @param {string}                          label Field label.
+ * @param {string}                          type  Field type.
+ */
+async function setLastField( page, label, type ) {
+	const fieldObject = page.locator( '.acf-field-object' ).last();
+
+	await fieldObject
+		.locator( 'input[id^="acf_fields-field_"][id$="-label"]' )
+		.first()
+		.fill( label );
+	await fieldObject
+		.locator( 'select[id^="acf_fields-field_"][id$="-type"]' )
+		.first()
+		.selectOption( type );
+	await waitForFieldTypeSettings( fieldObject, type );
+}
+
+/**
+ * Add a new top-level field to the field group being edited.
+ *
+ * @param {import('@playwright/test').Page} page  Playwright page object.
+ * @param {string}                          label Field label.
+ * @param {string}                          type  Field type.
+ */
+async function addField( page, label, type ) {
+	const fieldObjects = page.locator( '.acf-field-object' );
+	const fieldCount = await fieldObjects.count();
+
+	await page
+		.locator( '#acf-field-group-fields a.acf-btn-secondary.add-field' )
+		.click();
+	await fieldObjects.nth( fieldCount ).waitFor();
+
+	await setLastField( page, label, type );
 }
 
 /**
@@ -448,6 +513,9 @@ module.exports = {
 	deleteFieldGroups,
 	emptyTrash,
 	createFieldGroup,
+	waitForFieldTypeSettings,
+	setLastField,
+	addField,
 	waitForMetaBoxes,
 	uploadImageViaModal,
 	addFieldChoices,

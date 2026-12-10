@@ -7,47 +7,13 @@
 const { test, expect } = require( './fixtures' );
 const {
 	PLUGIN_SLUG,
+	addField,
+	createFieldGroup,
 	deleteFieldGroups,
 	waitForMetaBoxes,
 } = require( './field-helpers' );
 
 const TEST_PLUGIN_SLUG = 'scf-test-plugin-all-field-types';
-
-/**
- * Set the label and type of the last field in the field group editor.
- *
- * @param {import('@playwright/test').Page} page  Playwright page object.
- * @param {string}                          label Field label.
- * @param {string}                          type  Field type.
- */
-async function setLastField( page, label, type ) {
-	await page
-		.locator( 'input[id^="acf_fields-field_"][id$="-label"]' )
-		.last()
-		.fill( label );
-	await page
-		.locator( 'select[id^="acf_fields-field_"][id$="-type"]' )
-		.last()
-		.selectOption( type );
-}
-
-/**
- * Add a new top-level field to the field group being edited.
- *
- * @param {import('@playwright/test').Page} page  Playwright page object.
- * @param {string}                          label Field label.
- * @param {string}                          type  Field type.
- */
-async function addField( page, label, type ) {
-	const fieldCount = await page.locator( '.acf-field-object' ).count();
-	await page
-		.locator( '#acf-field-group-fields a.acf-btn-secondary.add-field' )
-		.click();
-	await expect( page.locator( '.acf-field-object' ) ).toHaveCount(
-		fieldCount + 1
-	);
-	await setLastField( page, label, type );
-}
 
 /**
  * Create a field group with two tabs, each holding one text field.
@@ -57,19 +23,16 @@ async function addField( page, label, type ) {
  * @param {string}                          groupTitle Field group title.
  */
 async function createTabbedFieldGroup( page, admin, groupTitle ) {
-	await admin.visitAdminPage( 'edit.php', 'post_type=acf-field-group' );
-	await page.locator( 'a.acf-btn:has-text("Add New")' ).click();
-
-	await page.waitForSelector( '#title' );
-	await page.fill( '#title', groupTitle );
-
-	await setLastField( page, 'General Tab', 'tab' );
-	await addField( page, 'General Text', 'text' );
-	await addField( page, 'Details Tab', 'tab' );
-	await addField( page, 'Details Text', 'text' );
-
-	await page.locator( 'button.acf-btn.acf-publish[type="submit"]' ).click();
-	await expect( page.locator( '.updated.notice' ) ).toBeVisible();
+	await createFieldGroup( page, admin, {
+		groupTitle,
+		fieldLabel: 'General Tab',
+		fieldType: 'tab',
+		configure: async () => {
+			await addField( page, 'General Text', 'text' );
+			await addField( page, 'Details Tab', 'tab' );
+			await addField( page, 'Details Text', 'text' );
+		},
+	} );
 }
 
 test.describe( 'Field Type > Tab', () => {

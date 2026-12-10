@@ -7,73 +7,14 @@
 const { test, expect } = require( './fixtures' );
 const {
 	PLUGIN_SLUG,
+	addField,
+	createFieldGroup,
 	deleteFieldGroups,
-	waitForMetaBoxes,
 	toggleFieldSetting,
+	waitForMetaBoxes,
 } = require( './field-helpers' );
 
 const TEST_PLUGIN_SLUG = 'scf-test-plugin-all-field-types';
-
-/**
- * Set the label and type of the last field in the field group editor.
- *
- * @param {import('@playwright/test').Page} page  Playwright page object.
- * @param {string}                          label Field label.
- * @param {string}                          type  Field type.
- */
-async function setLastField( page, label, type ) {
-	await page
-		.locator( 'input[id^="acf_fields-field_"][id$="-label"]' )
-		.last()
-		.fill( label );
-	await page
-		.locator( 'select[id^="acf_fields-field_"][id$="-type"]' )
-		.last()
-		.selectOption( type );
-}
-
-/**
- * Add a new top-level field to the field group being edited.
- *
- * @param {import('@playwright/test').Page} page  Playwright page object.
- * @param {string}                          label Field label.
- * @param {string}                          type  Field type.
- */
-async function addField( page, label, type ) {
-	const fieldCount = await page.locator( '.acf-field-object' ).count();
-	await page
-		.locator( '#acf-field-group-fields a.acf-btn-secondary.add-field' )
-		.click();
-	await expect( page.locator( '.acf-field-object' ) ).toHaveCount(
-		fieldCount + 1
-	);
-	await setLastField( page, label, type );
-}
-
-/**
- * Start a new field group and open the field group editor.
- *
- * @param {import('@playwright/test').Page} page       Playwright page object.
- * @param {Object}                          admin      Admin utilities.
- * @param {string}                          groupTitle Field group title.
- */
-async function startFieldGroup( page, admin, groupTitle ) {
-	await admin.visitAdminPage( 'edit.php', 'post_type=acf-field-group' );
-	await page.locator( 'a.acf-btn:has-text("Add New")' ).click();
-
-	await page.waitForSelector( '#title' );
-	await page.fill( '#title', groupTitle );
-}
-
-/**
- * Publish the field group being edited.
- *
- * @param {import('@playwright/test').Page} page Playwright page object.
- */
-async function publishFieldGroup( page ) {
-	await page.locator( 'button.acf-btn.acf-publish[type="submit"]' ).click();
-	await expect( page.locator( '.updated.notice' ) ).toBeVisible();
-}
 
 /**
  * Get the title (toggle button) of an accordion on the post edit screen.
@@ -109,10 +50,14 @@ test.describe( 'Field Type > Accordion', () => {
 		admin,
 		requestUtils,
 	} ) => {
-		await startFieldGroup( page, admin, 'Accordion Field Test' );
-		await setLastField( page, 'More Details', 'accordion' );
-		await addField( page, 'Accordion Text', 'text' );
-		await publishFieldGroup( page );
+		await createFieldGroup( page, admin, {
+			groupTitle: 'Accordion Field Test',
+			fieldLabel: 'More Details',
+			fieldType: 'accordion',
+			configure: async () => {
+				await addField( page, 'Accordion Text', 'text' );
+			},
+		} );
 
 		const post = await requestUtils.createPost( {
 			title: 'Accordion Test Post',
@@ -146,11 +91,19 @@ test.describe( 'Field Type > Accordion', () => {
 		admin,
 		requestUtils,
 	} ) => {
-		await startFieldGroup( page, admin, 'Accordion Open Test' );
-		await setLastField( page, 'Open Section', 'accordion' );
-		await toggleFieldSetting( page, '.acf-field-setting-open', true );
-		await addField( page, 'Open Section Text', 'text' );
-		await publishFieldGroup( page );
+		await createFieldGroup( page, admin, {
+			groupTitle: 'Accordion Open Test',
+			fieldLabel: 'Open Section',
+			fieldType: 'accordion',
+			configure: async () => {
+				await toggleFieldSetting(
+					page,
+					'.acf-field-setting-open',
+					true
+				);
+				await addField( page, 'Open Section Text', 'text' );
+			},
+		} );
 
 		const post = await requestUtils.createPost( {
 			title: 'Accordion Open Post',
@@ -174,12 +127,16 @@ test.describe( 'Field Type > Accordion', () => {
 		admin,
 		requestUtils,
 	} ) => {
-		await startFieldGroup( page, admin, 'Accordion Siblings Test' );
-		await setLastField( page, 'First Section', 'accordion' );
-		await addField( page, 'First Section Text', 'text' );
-		await addField( page, 'Second Section', 'accordion' );
-		await addField( page, 'Second Section Text', 'text' );
-		await publishFieldGroup( page );
+		await createFieldGroup( page, admin, {
+			groupTitle: 'Accordion Siblings Test',
+			fieldLabel: 'First Section',
+			fieldType: 'accordion',
+			configure: async () => {
+				await addField( page, 'First Section Text', 'text' );
+				await addField( page, 'Second Section', 'accordion' );
+				await addField( page, 'Second Section Text', 'text' );
+			},
+		} );
 
 		const post = await requestUtils.createPost( {
 			title: 'Accordion Siblings Post',
@@ -214,10 +171,14 @@ test.describe( 'Field Type > Accordion', () => {
 		editor,
 		requestUtils,
 	} ) => {
-		await startFieldGroup( page, admin, 'Accordion Save Test' );
-		await setLastField( page, 'Saved Section', 'accordion' );
-		await addField( page, 'Saved Section Text', 'text' );
-		await publishFieldGroup( page );
+		await createFieldGroup( page, admin, {
+			groupTitle: 'Accordion Save Test',
+			fieldLabel: 'Saved Section',
+			fieldType: 'accordion',
+			configure: async () => {
+				await addField( page, 'Saved Section Text', 'text' );
+			},
+		} );
 
 		const post = await requestUtils.createPost( {
 			title: 'Accordion Save Post',
