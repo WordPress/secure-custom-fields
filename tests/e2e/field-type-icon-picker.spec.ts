@@ -3,29 +3,25 @@
  *
  * Tests the Icon Picker field, which lets editors choose an icon
  * from the Dashicons list, the media library, or a URL.
- *
- * The field is registered in PHP by the scf-test-icon-picker plugin.
  */
 const { test, expect } = require( './fixtures' );
 const {
 	PLUGIN_SLUG,
+	createFieldGroup,
 	deleteFieldGroups,
 	waitForMetaBoxes,
 } = require( './field-helpers' );
 
 const TEST_PLUGIN_SLUG = 'scf-test-plugin-all-field-types';
-const ICON_PICKER_PLUGIN_SLUG = 'scf-test-plugin-icon-picker';
 const ICON_URL = 'https://example.com/icon.svg';
 
 test.describe( 'Field Type > Icon Picker', () => {
 	test.beforeAll( async ( { requestUtils } ) => {
 		await requestUtils.activatePlugin( PLUGIN_SLUG );
 		await requestUtils.activatePlugin( TEST_PLUGIN_SLUG );
-		await requestUtils.activatePlugin( ICON_PICKER_PLUGIN_SLUG );
 	} );
 
 	test.afterAll( async ( { requestUtils } ) => {
-		await requestUtils.deactivatePlugin( ICON_PICKER_PLUGIN_SLUG );
 		await requestUtils.deactivatePlugin( TEST_PLUGIN_SLUG );
 		await requestUtils.deactivatePlugin( PLUGIN_SLUG );
 		await requestUtils.deleteAllPosts();
@@ -33,6 +29,11 @@ test.describe( 'Field Type > Icon Picker', () => {
 
 	test.beforeEach( async ( { admin, page, requestUtils } ) => {
 		await deleteFieldGroups( page, admin );
+		await createFieldGroup( page, admin, {
+			groupTitle: 'Icon Picker Field Test',
+			fieldLabel: 'Test Icon',
+			fieldType: 'icon_picker',
+		} );
 
 		const post = await requestUtils.createPost( {
 			title: 'Icon Picker Test Post',
