@@ -298,15 +298,8 @@ if ( ! class_exists( 'SCF_Field_Abilities' ) ) :
 		}
 
 		/**
-		 * Allows properties the field schema does not know in an output schema.
-		 *
-		 * Plugins can add their own settings to any field through
-		 * `acf/render_field_settings`, and those settings are saved with the
-		 * field. The field schema rejects unknown properties, which keeps input
-		 * strict, but a field SCF returns can carry these settings. Without this,
-		 * one such field fails the output schema of the whole ability, for
-		 * example of every field listed by `scf/list-fields`. Known properties
-		 * are still validated.
+		 * Allows unknown properties in an output schema, such as settings that
+		 * other plugins add to a field. Known properties are still validated.
 		 *
 		 * @since SCF 6.9.12
 		 *
