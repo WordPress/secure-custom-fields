@@ -56,6 +56,7 @@ This plugin builds upon and is a fork of the previous work done by the contribut
 *Fixes*
 
 - A field list with more than one seamless Clone field now expands all of them. Before, the values of the second and later seamless clones were returned nested under the clone's name, for example in a Flexible Content layout.
+- The block editor no longer shows a blank screen when an Icon Picker field's value is text. This happened after a Text field was changed to an Icon Picker, or when the field group was saved before the Icon Picker settings finished loading.
 
 = 6.9.11 =
 *Release Date 7th December 2026*

@@ -133,6 +133,15 @@ if ( ! class_exists( 'acf_field_icon_picker' ) ) :
 		public function render_field( $field ) {
 			$uploader = acf_get_setting( 'uploader' );
 
+			// The stored value can be a string, for example after a Text field is changed to an Icon Picker.
+			$field['value'] = wp_parse_args(
+				is_array( $field['value'] ) ? $field['value'] : array(),
+				array(
+					'type'  => null,
+					'value' => null,
+				)
+			);
+
 			// Enqueue uploader scripts
 			if ( $uploader === 'wp' ) {
 				acf_enqueue_uploader();

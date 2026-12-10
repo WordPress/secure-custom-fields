@@ -258,4 +258,26 @@ class Test_ACF_Field_Icon_Picker extends Abstract_ACF_Field_Test {
 			)
 		);
 	}
+
+	/**
+	 * Test render_field works when the stored value is a string.
+	 */
+	public function test_render_field_with_string_value() {
+		$field = $this->get_field(
+			array(
+				'id'    => 'acf-field_icon_picker_test',
+				'class' => '',
+				'name'  => 'acf[field_icon_picker_test]',
+				'tabs'  => array( 'dashicons' ),
+				'value' => 'old text value',
+			)
+		);
+
+		ob_start();
+		$this->field_instance->render_field( $field );
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( 'name="acf[field_icon_picker_test][type]" value=""', $html );
+		$this->assertStringContainsString( 'name="acf[field_icon_picker_test][value]" value=""', $html );
+	}
 }
