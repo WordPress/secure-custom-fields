@@ -92,20 +92,6 @@ const withCustomControls = createHigherOrderComponent( ( BlockEdit ) => {
 		// Handle field selection changes
 		const handleFieldChange = useCallback(
 			( attribute, value ) => {
-				// An empty value for attributes that aren't bound has nothing to remove. Core's
-				// updateBlockBindings() would store it as an `undefined` binding, which breaks the block.
-				const currentBindings =
-					props.attributes?.metadata?.bindings || {};
-				const attributes = Array.isArray( attribute )
-					? attribute
-					: [ attribute ];
-				if (
-					! value &&
-					! attributes.some( ( attr ) => currentBindings[ attr ] )
-				) {
-					return;
-				}
-
 				if ( Array.isArray( attribute ) ) {
 					// Handle multiple attributes at once
 					const newBoundFields = { ...boundFields };
@@ -139,12 +125,7 @@ const withCustomControls = createHigherOrderComponent( ( BlockEdit ) => {
 					} );
 				}
 			},
-			[
-				boundFields,
-				setBoundFields,
-				updateBlockBindings,
-				props.attributes?.metadata?.bindings,
-			]
+			[ boundFields, setBoundFields, updateBlockBindings ]
 		);
 
 		// Handle reset all bindings
