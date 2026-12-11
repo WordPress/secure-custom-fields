@@ -161,7 +161,10 @@ export function formatFieldGroupsData( fieldGroups ) {
 /**
  * Converts fields map to options array for ComboboxControl.
  *
+ * Fields without a name are left out, as there is no key to bind them by.
+ *
  * @since 6.7.0
+ * @since 6.9.12 Leaves out fields without a name.
  * @param {Object} fieldsMap Object with field data.
  * @return {Array} Array of option objects with value, label, and type.
  */
@@ -170,11 +173,11 @@ export function fieldsToOptions( fieldsMap ) {
 		return [];
 	}
 
-	return Object.entries( fieldsMap ).map(
-		( [ fieldName, fieldConfig ] ) => ( {
+	return Object.entries( fieldsMap )
+		.filter( ( [ fieldName ] ) => fieldName )
+		.map( ( [ fieldName, fieldConfig ] ) => ( {
 			value: fieldName,
 			label: fieldConfig.label,
 			type: fieldConfig.type,
-		} )
-	);
+		} ) );
 }

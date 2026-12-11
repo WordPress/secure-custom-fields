@@ -366,5 +366,15 @@ describe( 'Block Bindings Utils', () => {
 				{ value: 'field1', label: 'Field 1', type: 'text' },
 			] );
 		} );
+
+		it( 'should leave out fields without a name', () => {
+			const result = fieldsToOptions( {
+				'': { label: '', type: 'text' },
+				field1: { label: 'Field 1', type: 'text' },
+			} );
+			expect( result ).toEqual( [
+				{ value: 'field1', label: 'Field 1', type: 'text' },
+			] );
+		} );
 	} );
 } );
