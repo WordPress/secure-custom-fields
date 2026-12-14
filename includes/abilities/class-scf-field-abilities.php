@@ -294,6 +294,26 @@ if ( ! class_exists( 'SCF_Field_Abilities' ) ) :
 				unset( $variant );
 			}
 
+			return $this->allow_additional_field_properties( $schema );
+		}
+
+		/**
+		 * Allows unknown properties in an output schema, such as settings that
+		 * other plugins add to a field. Known properties are still validated.
+		 *
+		 * @since SCF 6.9.12
+		 *
+		 * @param array $schema A field schema with oneOf type variants.
+		 * @return array The schema, with additional properties allowed.
+		 */
+		private function allow_additional_field_properties( array $schema ) {
+			if ( isset( $schema['oneOf'] ) ) {
+				foreach ( $schema['oneOf'] as &$variant ) {
+					$variant['additionalProperties'] = true;
+				}
+				unset( $variant );
+			}
+
 			return $schema;
 		}
 
@@ -596,7 +616,7 @@ if ( ! class_exists( 'SCF_Field_Abilities' ) ) :
 							'identifier' => $this->get_scf_identifier_schema(),
 						),
 					),
-					'output_schema'       => $this->get_field_schema(),
+					'output_schema'       => $this->allow_additional_field_properties( $this->get_field_schema() ),
 				)
 			);
 		}
