@@ -89,6 +89,8 @@ const withCustomControls = createHigherOrderComponent( ( BlockEdit ) => {
 			[ props.name, bindableAttributes ]
 		);
 
+		const currentBindings = props.attributes?.metadata?.bindings;
+
 		// Handle field selection changes
 		const handleFieldChange = useCallback(
 			( attribute, value ) => {
@@ -98,6 +100,12 @@ const withCustomControls = createHigherOrderComponent( ( BlockEdit ) => {
 					const bindings = {};
 
 					attribute.forEach( ( attr ) => {
+						// Clearing an attribute that isn't bound would store
+						// an undefined binding, which crashes the block.
+						if ( ! value && ! currentBindings?.[ attr ] ) {
+							return;
+						}
+
 						newBoundFields[ attr ] = value;
 						bindings[ attr ] = value
 							? {
@@ -125,7 +133,12 @@ const withCustomControls = createHigherOrderComponent( ( BlockEdit ) => {
 					} );
 				}
 			},
-			[ boundFields, setBoundFields, updateBlockBindings ]
+			[
+				boundFields,
+				currentBindings,
+				setBoundFields,
+				updateBlockBindings,
+			]
 		);
 
 		// Handle reset all bindings
