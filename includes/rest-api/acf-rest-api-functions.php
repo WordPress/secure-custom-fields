@@ -464,13 +464,13 @@ function acf_rest_reduce_icon_picker_reference( $formatted_value, $raw_value, $f
 		if (
 			! is_array( $raw_value ) ||
 			'media_library' !== ( $raw_value['type'] ?? null ) ||
-			! isset( $raw_value['value'] ) ||
-			! is_numeric( $raw_value['value'] )
+			! isset( $raw_value['value'] )
 		) {
 			return $formatted_value;
 		}
 
-		$target_id = (int) $raw_value['value'];
+		// Same cast as acf_field_icon_picker::format_value(), so the attachment checked is the one that was expanded.
+		$target_id = intval( $raw_value['value'] );
 		if ( $target_id <= 0 || acf_rest_reference_is_exposable( $target_id, $field ) ) {
 			return $formatted_value;
 		}

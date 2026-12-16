@@ -171,7 +171,11 @@ if ( ! class_exists( 'acf_validation' ) ) :
 			$post_type = acf_request_arg( 'post_type', false );
 			$screen    = acf_request_arg( '_acf_screen', false );
 
-			if ( in_array( $screen, array( 'post_type', 'taxonomy', 'ui_options_page' ), true ) && in_array( $post_type, array( 'acf-post-type', 'acf-taxonomy', 'acf-ui-options-page' ), true ) ) {
+			if (
+				in_array( $screen, array( 'post_type', 'taxonomy', 'ui_options_page' ), true )
+				&& in_array( $post_type, array( 'acf-post-type', 'acf-taxonomy', 'acf-ui-options-page' ), true )
+				&& scf_current_user_has_capability()
+			) {
 				acf_validate_internal_post_type_values( $post_type );
 			} elseif (
 				is_admin()

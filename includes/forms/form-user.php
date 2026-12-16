@@ -178,7 +178,9 @@ if ( ! class_exists( 'ACF_Form_User' ) ) :
 		function render( $args = array() ) {
 
 			// Allow $_POST data to persist across form submission attempts.
-			if ( isset( $_POST['acf'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			// wp_verify_nonce() doesn't use up the nonce that save_user() checks later.
+			$nonce = acf_maybe_get_POST( '_acf_nonce' );
+			if ( isset( $_POST['acf'] ) && is_string( $nonce ) && wp_verify_nonce( $nonce, 'user' ) ) {
 				add_filter( 'acf/pre_load_value', array( $this, 'filter_pre_load_value' ), 10, 3 );
 			}
 
@@ -420,9 +422,16 @@ if ( ! class_exists( 'ACF_Form_User' ) ) :
 		 */
 		function filter_pre_load_value( $null, $post_id, $field ) {
 			$field_key = $field['key'];
-			// phpcs:disable WordPress.Security.NonceVerification.Missing -- Verified in save_user().
+			// phpcs:disable WordPress.Security.NonceVerification.Missing -- Verified in render().
 			if ( isset( $_POST['acf'][ $field_key ] ) ) {
-				return $_POST['acf'][ $field_key ]; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized elsewhere.
+				$value = wp_unslash( $_POST['acf'][ $field_key ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized below.
+
+				// Filter the value the same way acf_save_post() does.
+				if ( ! acf_allow_unfiltered_html() ) {
+					$value = wp_kses_post_deep( $value );
+				}
+
+				return $value;
 			}
 			// phpcs:enable WordPress.Security.NonceVerification.Missing
 			return $null;

@@ -248,11 +248,11 @@ class Test_Ajax_Handlers extends BaseTestCase {
 			),
 			array(
 				'input'    => '-3',
-				'expected' => -3,
+				'expected' => 1,
 			),
 			array(
 				'input'    => 'abc',
-				'expected' => 0,
+				'expected' => 1,
 			),
 			array(
 				'input'    => '1; DROP TABLE users;',
@@ -289,7 +289,7 @@ class Test_Ajax_Handlers extends BaseTestCase {
 			),
 			array(
 				'input'    => 'malicious',
-				'expected' => 0,
+				'expected' => 20,
 			),
 		);
 

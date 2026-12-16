@@ -1635,6 +1635,42 @@ class Test_ACF_Rest_Api extends BaseTestCase {
 	}
 
 	/**
+	 * Field validators run after the permission check, from rest_dispatch_request, not in the argument's
+	 * validate_callback, which WordPress runs first. So a visitor can't read a Select's choices from the error.
+	 */
+	public function test_rest_field_validators_run_after_permission_check() {
+		if ( ! acf_get_field_type( 'select' ) ) {
+			acf_include( 'includes/fields/class-acf-field-select.php' );
+			acf_register_field_type( 'acf_field_select' );
+		}
+		acf_add_local_field(
+			array(
+				'key'     => 'field_rest_validate_order',
+				'name'    => 'rest_validate_order',
+				'label'   => 'Client',
+				'type'    => 'select',
+				'choices' => array( 'secret_choice' => 'Secret choice' ),
+			)
+		);
+		$request = new WP_REST_Request( 'POST', '/wp/v2/posts' );
+		$arg     = array(
+			'type'              => 'object',
+			'validate_callback' => array( $this->rest_api, 'validate_rest_arg' ),
+		);
+		$request->set_attributes( array( 'args' => array( 'acf' => $arg ) ) );
+		$request->set_param( 'acf', array( 'rest_validate_order' => 'guess' ) );
+
+		$this->assertTrue( $this->rest_api->validate_rest_arg( $request['acf'], $request, 'acf' ) );
+
+		$result = $this->rest_api->validate_rest_fields( null, $request );
+		acf_remove_local_field( 'field_rest_validate_order' );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 400, $result->get_error_data()['status'] );
+		$this->assertStringContainsString( 'secret_choice', $result->get_error_data()['params']['acf'] );
+	}
+
+	/**
 	 * Dispatches a post update through the REST server.
 	 *
 	 * @param integer $post_id Post ID.

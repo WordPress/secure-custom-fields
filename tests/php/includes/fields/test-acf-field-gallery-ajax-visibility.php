@@ -171,36 +171,20 @@ class Test_ACF_Field_Gallery_Ajax_Visibility extends BaseTestCase {
 	}
 
 	/**
-	 * An inherited attachment without a parent remains publicly renderable.
+	 * Anonymous callers can't render attachments, even public ones, and the handlers aren't registered for them.
 	 *
 	 * @return void
 	 */
-	public function test_anonymous_can_render_inherited_attachment_without_parent() {
-		$attachment = $this->create_attachment( 'no-parent' );
-
-		wp_set_current_user( 0 );
-		$output = $this->invoke_ajax_get_attachment( $attachment['id'] );
-
-		$this->assertNotFalse(
-			has_action( 'wp_ajax_nopriv_acf/fields/gallery/get_attachment' ),
-			'Unauthenticated galleries must keep the handler registered.'
-		);
-		$this->assert_attachment_metadata_rendered( $attachment, $output );
-	}
-
-	/**
-	 * An attachment inheriting from a published parent remains publicly renderable.
-	 *
-	 * @return void
-	 */
-	public function test_anonymous_can_render_attachment_with_published_parent() {
+	public function test_anonymous_cannot_render_public_attachment() {
 		$parent_id  = $this->create_post( 'Published Gallery Parent', 'publish' );
 		$attachment = $this->create_attachment( 'published-parent', $parent_id );
 
 		wp_set_current_user( 0 );
-		$output = $this->invoke_ajax_get_attachment( $attachment['id'] );
 
-		$this->assert_attachment_metadata_rendered( $attachment, $output );
+		$this->assertSame( '', $this->invoke_ajax_get_attachment( $attachment['id'] ) );
+		$this->assertFalse( has_action( 'wp_ajax_nopriv_acf/fields/gallery/get_attachment' ) );
+		$this->assertFalse( has_action( 'wp_ajax_nopriv_acf/fields/gallery/get_sort_order' ) );
+		$this->assertFalse( has_action( 'wp_ajax_nopriv_acf/fields/gallery/update_attachment' ) );
 	}
 
 	/**
@@ -208,12 +192,13 @@ class Test_ACF_Field_Gallery_Ajax_Visibility extends BaseTestCase {
 	 *
 	 * @return void
 	 */
-	public function test_anonymous_does_not_receive_attachment_edit_fields() {
+	public function test_user_who_cannot_edit_does_not_receive_attachment_edit_fields() {
 		$parent_id  = $this->create_post( 'Edit Fields Gallery Parent', 'publish' );
-		$attachment = $this->create_attachment( 'edit-fields-anonymous', $parent_id );
+		$attachment = $this->create_attachment( 'edit-fields-reader', $parent_id );
 		add_filter( 'attachment_fields_to_edit', array( $this, 'add_edit_field' ) );
 
-		wp_set_current_user( 0 );
+		get_userdata( $this->reader_user_id )->add_cap( 'upload_files' );
+		wp_set_current_user( $this->reader_user_id );
 		$output = $this->invoke_ajax_get_attachment( $attachment['id'] );
 
 		remove_filter( 'attachment_fields_to_edit', array( $this, 'add_edit_field' ) );
@@ -276,6 +261,7 @@ class Test_ACF_Field_Gallery_Ajax_Visibility extends BaseTestCase {
 		$attachment = $this->create_attachment( 'parent-reader', $parent_id );
 
 		$this->readable_post_id = $parent_id;
+		get_userdata( $this->reader_user_id )->add_cap( 'upload_files' );
 		wp_set_current_user( $this->reader_user_id );
 
 		$this->assertTrue( current_user_can( 'read_post', $parent_id ) );
@@ -295,6 +281,7 @@ class Test_ACF_Field_Gallery_Ajax_Visibility extends BaseTestCase {
 		$attachment = $this->create_attachment( 'attachment-reader', $parent_id );
 
 		$this->readable_post_id = $attachment['id'];
+		get_userdata( $this->reader_user_id )->add_cap( 'upload_files' );
 		wp_set_current_user( $this->reader_user_id );
 
 		$this->assertTrue( current_user_can( 'read_post', $attachment['id'] ) );
@@ -316,6 +303,77 @@ class Test_ACF_Field_Gallery_Ajax_Visibility extends BaseTestCase {
 
 		$this->assertSame( '', $this->invoke_ajax_get_attachment( PHP_INT_MAX ) );
 		$this->assertSame( '', $this->invoke_ajax_get_attachment( $non_attachment_id ) );
+	}
+
+	/**
+	 * Sorting only returns the order of attachments the user can read.
+	 *
+	 * @return void
+	 */
+	public function test_sort_order_only_sorts_readable_attachments() {
+		$private_id = $this->create_post( 'Sort Private Parent', 'private' );
+		$public_id  = $this->create_post( 'Sort Public Parent', 'publish' );
+		$zeta       = $this->create_attachment( 'sort-zeta', $private_id );
+		$alpha      = $this->create_attachment( 'sort-alpha', $private_id );
+		$readable   = $this->create_attachment( 'sort-readable', $public_id );
+
+		wp_set_current_user( 0 );
+		$this->assertSame( array( 'success' => false ), $this->invoke_ajax_get_sort_order( array( $zeta['id'], $alpha['id'] ) ) );
+
+		$user_id = wp_insert_user(
+			array(
+				'user_login' => 'gallery_ajax_author',
+				'user_pass'  => 'password',
+				'role'       => 'author',
+			)
+		);
+		wp_set_current_user( $user_id );
+		$response = $this->invoke_ajax_get_sort_order( array( $zeta['id'], $readable['id'], $alpha['id'] ) );
+		wp_set_current_user( 0 );
+		wp_delete_user( $user_id );
+
+		$this->assertSame( array( $zeta['id'], $readable['id'], $alpha['id'] ), $response['data'] );
+	}
+
+	/**
+	 * Invoke the real Gallery sort order handler and decode its JSON response.
+	 *
+	 * @param int[] $ids Attachment IDs to sort in reverse.
+	 * @return array
+	 */
+	private function invoke_ajax_get_sort_order( $ids ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Real handler test request with a valid typed nonce.
+		$_POST = array(
+			'ids'       => $ids,
+			'sort'      => 'reverse',
+			'field_key' => self::FIELD_KEY,
+			'nonce'     => wp_create_nonce( 'acf_field_gallery_' . self::FIELD_KEY ),
+		);
+
+		$force_ajax   = static function () {
+			return true;
+		};
+		$halt_handler = static function () {
+			return static function () {
+				throw new RuntimeException( 'acf_gallery_ajax_halt' );
+			};
+		};
+
+		add_filter( 'wp_doing_ajax', $force_ajax );
+		add_filter( 'wp_die_ajax_handler', $halt_handler, 100 );
+
+		ob_start();
+		try {
+			acf_get_field_type( 'gallery' )->ajax_get_sort_order();
+		} catch ( RuntimeException $exception ) {
+			$this->assertSame( 'acf_gallery_ajax_halt', $exception->getMessage() );
+		} finally {
+			$output = ob_get_clean();
+			remove_filter( 'wp_die_ajax_handler', $halt_handler, 100 );
+			remove_filter( 'wp_doing_ajax', $force_ajax );
+		}
+
+		return json_decode( $output, true );
 	}
 
 	/**

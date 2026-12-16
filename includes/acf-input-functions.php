@@ -63,8 +63,11 @@ function acf_esc_attrs( $attrs ) {
 			$v = json_encode( $v );
 		}
 
+		// esc_attr() doesn't encode entities already in the text, so the browser would submit "&lt;" back as "<".
+		$v = 'value' === $k ? esc_textarea( (string) $v ) : esc_attr( $v );
+
 		// Generate HTML.
-		$html .= sprintf( ' %s="%s"', esc_attr( $k ), esc_attr( $v ) );
+		$html .= sprintf( ' %s="%s"', esc_attr( $k ), $v );
 	}
 
 	// Return trimmed.
@@ -189,9 +192,6 @@ function acf_get_text_input( $attrs = array() ) {
 			'type' => 'text',
 		)
 	);
-	if ( isset( $attrs['value'] ) && is_string( $attrs['value'] ) ) {
-		$attrs['value'] = htmlspecialchars( $attrs['value'] );
-	}
 	return sprintf( '<input %s/>', acf_esc_attrs( $attrs ) );
 }
 

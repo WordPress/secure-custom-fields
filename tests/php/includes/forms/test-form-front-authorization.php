@@ -39,6 +39,13 @@ class Test_Form_Front_Authorization extends BaseTestCase {
 	private $post_ids = array();
 
 	/**
+	 * Post types registered by the current test.
+	 *
+	 * @var string[]
+	 */
+	private $post_types = array();
+
+	/**
 	 * Block types registered by the current test.
 	 *
 	 * @var string[]
@@ -108,6 +115,10 @@ class Test_Form_Front_Authorization extends BaseTestCase {
 
 		foreach ( array_unique( $this->post_ids ) as $post_id ) {
 			wp_delete_post( $post_id, true );
+		}
+
+		foreach ( $this->post_types as $post_type ) {
+			unregister_post_type( $post_type );
 		}
 
 		$_GET     = array();
@@ -1871,6 +1882,104 @@ class Test_Form_Front_Authorization extends BaseTestCase {
 		$this->assertTrue( $response['success'] );
 		$this->assertSame( 1, $response['data']['valid'], 'Non-front-end validation must not be gated.' );
 		$this->assertSame( 0, $response['data']['errors'] );
+	}
+
+	/**
+	 * A visitor who can't edit the object can't run the validators of fields that aren't on a form they can see.
+	 *
+	 * @return void
+	 * @throws RuntimeException If AJAX handling raises an unrelated exception.
+	 */
+	public function test_ajax_validation_skips_fields_the_visitor_cannot_edit(): void {
+		$field_key = 'field_front_grant_unlisted';
+		acf_add_local_field(
+			array(
+				'key'      => $field_key,
+				'name'     => 'front_grant_unlisted',
+				'label'    => 'Internal score',
+				'type'     => 'text',
+				'required' => 1,
+			)
+		);
+		$this->field_keys[] = $field_key;
+
+		$post_id = wp_insert_post(
+			array(
+				'post_title'  => 'Unlisted field target',
+				'post_status' => 'publish',
+			)
+		);
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Simulated AJAX validation request.
+		$_POST    = array(
+			'action'       => 'acf/validate_save_post',
+			'nonce'        => wp_create_nonce( 'acf_nonce' ),
+			'_acf_post_id' => $post_id,
+			'acf'          => array( $field_key => '' ),
+		);
+		$_REQUEST = $_POST;
+		// phpcs:enable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+
+		$response = $this->invoke_ajax_validation();
+		$this->assertSame( 1, $response['data']['valid'], 'A logged-out visitor must not run the field validator.' );
+
+		wp_set_current_user(
+			wp_insert_user(
+				array(
+					'user_login' => 'front-grant-unlisted-admin',
+					'user_pass'  => 'password',
+					'role'       => 'administrator',
+				)
+			)
+		);
+		// The first request removed the field from $_POST, so send it again.
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Simulated AJAX validation request.
+		$_POST['nonce'] = wp_create_nonce( 'acf_nonce' );
+		$_POST['acf']   = array( $field_key => '' );
+		$_REQUEST       = $_POST;
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+		$response = $this->invoke_ajax_validation();
+		$this->assertSame( 0, $response['data']['valid'], 'A user who can edit the post must still be validated.' );
+		$this->assertStringContainsString( 'Internal score', $response['data']['errors'][0]['message'] );
+	}
+
+	/**
+	 * A generic post capability must not grant access to a custom post type's new-post fields.
+	 *
+	 * @return void
+	 */
+	public function test_post_creation_authority_uses_the_post_type_capability(): void {
+		$post_type = 'restricted_record';
+		register_post_type(
+			$post_type,
+			array(
+				'capability_type' => array( 'restricted_record', 'restricted_records' ),
+				'map_meta_cap'    => true,
+				'capabilities'    => array(
+					'create_posts' => 'create_restricted_records',
+				),
+			)
+		);
+		$this->post_types[] = $post_type;
+
+		$user_id = wp_insert_user(
+			array(
+				'user_login' => 'restricted-record-editor',
+				'user_pass'  => 'password',
+				'role'       => 'editor',
+			)
+		);
+		wp_set_current_user( $user_id );
+		$this->assertTrue( current_user_can( 'edit_posts' ) );
+		$this->assertFalse( current_user_can( get_post_type_object( $post_type )->cap->create_posts ) );
+
+		$_POST['_acf_post_id'] = 'post_0';
+		$_POST['post_type']    = $post_type;
+
+		$method = new ReflectionMethod( $this->form_front, 'current_user_can_edit_validation_target' );
+		$method->setAccessible( true );
+		$this->assertFalse( $method->invoke( $this->form_front ), 'The generic edit_posts capability must not grant access to this custom post type.' );
 	}
 
 	/**

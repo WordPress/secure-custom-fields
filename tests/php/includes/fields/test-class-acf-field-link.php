@@ -438,4 +438,85 @@ class Test_ACF_Field_Link extends Abstract_ACF_Field_Test {
 		$this->assertStringNotContainsString( '__proto__', $html );
 		$this->assertStringNotContainsString( 'constructor', $html );
 	}
+
+	/**
+	 * Test render_field only expands a post ID (legacy ACF < 5.6.0) into a title and permalink for users who can read
+	 * the post.
+	 *
+	 * The ID can come from the request, such as when the user form is shown again after an error, so it can name any
+	 * post.
+	 */
+	public function test_render_field_hides_unreadable_post_title() {
+		$draft_id = wp_insert_post(
+			array(
+				'post_title'  => 'Link Draft Post',
+				'post_status' => 'draft',
+				'post_type'   => 'post',
+			)
+		);
+		$field    = $this->get_field(
+			array(
+				'id'    => 'acf-field_link_test',
+				'class' => '',
+				'name'  => 'acf[field_link_test]',
+			)
+		);
+
+		wp_set_current_user( 0 );
+
+		ob_start();
+		$this->field_instance->render_field( array_merge( $field, array( 'value' => (string) $draft_id ) ) );
+		$html = ob_get_clean();
+
+		$this->assertStringNotContainsString( 'Link Draft Post', $html );
+		$this->assertStringContainsString( '<span class="link-title"></span>', $html );
+		$this->assertStringContainsString( '<a class="link-url" href="" target="_blank"></a>', $html );
+
+		ob_start();
+		$this->field_instance->render_field( array_merge( $field, array( 'value' => (string) $this->post_id ) ) );
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( '<span class="link-title">Test Post</span>', $html );
+
+		wp_delete_post( $draft_id, true );
+	}
+
+	/**
+	 * Test format_value doesn't expand a post ID in ACF Block data into the title and permalink of a post the user the
+	 * block is checked against can't read.
+	 */
+	public function test_format_value_post_id_in_block_skips_unreadable_post() {
+		$editor_id  = wp_insert_user(
+			array(
+				'user_login' => 'link_editor',
+				'user_pass'  => 'password',
+				'user_email' => 'link_editor@example.com',
+				'role'       => 'editor',
+			)
+		);
+		$private_id = wp_insert_post(
+			array(
+				'post_title'  => 'Link Private Post',
+				'post_status' => 'private',
+				'post_type'   => 'post',
+				'post_author' => $editor_id,
+			)
+		);
+		$field      = $this->get_field();
+
+		acf_set_data( 'acf_block_reader', new WP_User( 0 ) );
+		$this->assertSame( '', $this->field_instance->format_value( (string) $private_id, 'block_link_test', $field ) );
+
+		$result = $this->field_instance->format_value( (string) $this->post_id, 'block_link_test', $field );
+		$this->assertSame( 'Test Post', $result['title'] );
+		$this->assertSame( get_permalink( $this->post_id ), $result['url'] );
+
+		acf_set_data( 'acf_block_reader', new WP_User( $editor_id ) );
+		$result = $this->field_instance->format_value( (string) $private_id, 'block_link_test', $field );
+		$this->assertStringContainsString( 'Link Private Post', $result['title'] );
+
+		acf_set_data( 'acf_block_reader', null );
+		wp_delete_post( $private_id, true );
+		wp_delete_user( $editor_id );
+	}
 }

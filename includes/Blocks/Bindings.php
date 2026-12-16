@@ -64,7 +64,8 @@ class Bindings {
 				return '';
 			}
 
-			$field = get_field_object( $source_attrs['key'], $post_id, true, true, true );
+			// Check the field before formatting its value, which runs the shortcodes in a WYSIWYG value.
+			$field = acf_maybe_get_field( $source_attrs['key'], $post_id );
 
 			// Don't output another field's value through a field of the same name selected by key.
 			if ( ! $field || ! scf_field_owns_stored_value( $field, $post_id ) ) {
@@ -87,7 +88,8 @@ class Bindings {
 				}
 			}
 
-			$value = $field['value'];
+			$field = get_field_object( $source_attrs['key'], $post_id, true, true, true );
+			$value = $field ? $field['value'] : '';
 
 			// Reduce User data to IDs. The escaped value is rebuilt from the reduced value, as escaping turns user objects into false.
 			if ( acf_bindings_should_reduce_user_data( $field, $post_id, 'bindings' ) ) {

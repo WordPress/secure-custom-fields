@@ -398,6 +398,75 @@ class Test_ACF_Value_Meta_Functions extends BaseTestCase {
 		$this->assertTrue( $store->has( $cache_key ) );
 	}
 
+	/**
+	 * Test scf_get_value_cache_key keeps the keys of ordinary names and escapes the separator.
+	 */
+	public function test_value_cache_key() {
+		$this->assertSame( '12:test_text', scf_get_value_cache_key( 12, 'test_text' ) );
+		$this->assertSame( 'user_3:test_text:formatted', scf_get_value_cache_key( 'user_3', 'test_text', 'formatted' ) );
+		$this->assertSame( 'block_abc:test_text:escaped', scf_get_value_cache_key( 'block_abc', 'test_text', 'escaped' ) );
+
+		// A raw value can't share a key with a formatted value.
+		$this->assertNotSame( scf_get_value_cache_key( 12, 'link', 'escaped' ), scf_get_value_cache_key( 12, 'link:escaped' ) );
+		$this->assertNotSame( scf_get_value_cache_key( 12, 'link', 'formatted' ), scf_get_value_cache_key( 12, 'link:formatted' ) );
+
+		// The post ID and field name can't run into each other, nor can the escape sequence be spelled out.
+		$this->assertNotSame( scf_get_value_cache_key( 'block_a:b', 'link' ), scf_get_value_cache_key( 'block_a', 'b:link' ) );
+		$this->assertNotSame( scf_get_value_cache_key( 12, 'link%3Aescaped' ), scf_get_value_cache_key( 12, 'link:escaped' ) );
+	}
+
+	/**
+	 * Test a raw value whose field name ends in ":escaped" or ":formatted" is not returned as another field's formatted value.
+	 */
+	public function test_format_value_ignores_raw_value_with_cache_suffix_in_name() {
+		$url_field = array(
+			'key'  => 'field_test_url',
+			'name' => 'test_url',
+			'type' => 'url',
+		);
+		$payload   = '#" onfocus="alert(1)';
+
+		foreach ( array( 'escaped', 'formatted' ) as $suffix ) {
+			$colliding_field = array_merge( $url_field, array( 'name' => "test_url:$suffix" ) );
+			update_post_meta( $this->post_id, $colliding_field['name'], $payload );
+
+			// Loading the raw value caches it.
+			$this->assertSame( $payload, acf_get_value( $this->post_id, $colliding_field ) );
+		}
+
+		$this->assertSame( 'https://example.com/', acf_format_value( 'https://example.com/', $this->post_id, $url_field, true ) );
+		$this->assertSame( 'https://example.com/', acf_format_value( 'https://example.com/', $this->post_id, $url_field ) );
+
+		// Nor is the cached formatted value returned as the raw value of the other field.
+		$this->assertSame( $payload, acf_get_value( $this->post_id, $colliding_field ) );
+
+		// Flushing removes the raw value of such a field, and nothing else.
+		acf_flush_value_cache( $this->post_id, 'test_url:escaped' );
+		$store = acf_get_store( 'values' );
+		$this->assertFalse( $store->has( scf_get_value_cache_key( $this->post_id, 'test_url:escaped' ) ) );
+		$this->assertTrue( $store->has( scf_get_value_cache_key( $this->post_id, 'test_url', 'escaped' ) ) );
+	}
+
+	/**
+	 * Test a formatted value is not shared between IDs and field names that concatenate to the same string.
+	 */
+	public function test_format_value_keeps_post_id_and_field_name_apart() {
+		$text_field = array(
+			'key'  => 'field_test_other',
+			'name' => 'y:test_url',
+			'type' => 'text',
+		);
+		$url_field  = array(
+			'key'  => 'field_test_url',
+			'name' => 'test_url',
+			'type' => 'url',
+		);
+		$payload    = '#" onfocus="alert(1)';
+
+		$this->assertSame( $payload, acf_format_value( $payload, 'block_x', $text_field, true ) );
+		$this->assertSame( 'https://example.com/', acf_format_value( 'https://example.com/', 'block_x:y', $url_field, true ) );
+	}
+
 	// =========================================================================
 	// acf_get_reference
 	// =========================================================================

@@ -200,4 +200,31 @@ class Test_ACF_Field_Relationship extends Abstract_ACF_Field_Test {
 
 		$this->assertEquals( $post_ids, $result );
 	}
+
+	/**
+	 * Test the AJAX query only keeps unique string post types from the request.
+	 */
+	public function test_ajax_query_keeps_unique_string_post_types() {
+		acf_add_local_field( $this->get_field( array( 'post_type' => '' ) ) );
+
+		$captured = null;
+		$capture  = function ( $args ) use ( &$captured ) {
+			$captured         = $args['post_type'];
+			$args['post__in'] = array( 0 );
+			return $args;
+		};
+		add_filter( 'acf/fields/relationship/query', $capture );
+
+		$this->field_instance->get_ajax_query(
+			array(
+				'field_key' => 'field_relationship_test',
+				'post_type' => array( array( 'x' ), 'post', 'post', 'page' ),
+			)
+		);
+
+		remove_filter( 'acf/fields/relationship/query', $capture );
+		acf_remove_local_field( 'field_relationship_test' );
+
+		$this->assertSame( array( 'post', 'page' ), $captured );
+	}
 }

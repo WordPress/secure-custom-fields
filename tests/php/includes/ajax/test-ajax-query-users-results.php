@@ -432,6 +432,42 @@ class Test_Ajax_Query_Users_Results extends BaseTestCase {
 	}
 
 	/**
+	 * Test that requested pagination is kept within bounds.
+	 */
+	public function test_pagination_args_are_bounded() {
+		$captured_vars = null;
+		add_filter(
+			'users_pre_query',
+			function ( $results, $query ) use ( &$captured_vars ) {
+				$captured_vars      = $query->query_vars;
+				$query->total_users = 0;
+				return array();
+			},
+			10,
+			2
+		);
+
+		$cases = array(
+			array( 0, -1, 20, 0 ),
+			array( -2, 100000, 100, 0 ),
+			array( 2, '5junk', 20, 20 ),
+		);
+		foreach ( $cases as list( $page, $per_page, $number, $offset ) ) {
+			$ajax = new ACF_Ajax_Query_Users();
+			$ajax->get_response(
+				array(
+					'search'   => 'edna',
+					'page'     => $page,
+					'per_page' => $per_page,
+				)
+			);
+
+			$this->assertSame( $number, $captured_vars['number'], "per_page $per_page" );
+			$this->assertSame( $offset, $captured_vars['offset'], "page $page" );
+		}
+	}
+
+	/**
 	 * Test that search columns are restricted for users without edit_users.
 	 */
 	public function test_search_columns_restricted_for_low_privilege_users() {

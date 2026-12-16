@@ -344,4 +344,61 @@ class Test_ACF_Field_Wysiwyg extends Abstract_ACF_Field_Test {
 		$this->assertMatchesRegularExpression( '/<textarea [^>]*name="acf\[field_sections\]\[row-%1\$s\]\[field_body\]" style="height:300px;">" onfocus="alert\(1\)" data-x="<\/textarea>/', $html );
 		$this->assertDoesNotMatchRegularExpression( '/<textarea [^>]*onfocus/', $html );
 	}
+
+	/**
+	 * Values holding the Visual editor's own placeholders only get the Text editor, since the Visual editor turns them
+	 * back into markup when it saves.
+	 *
+	 * @dataProvider placeholder_values
+	 *
+	 * @param string $value       Field value.
+	 * @param bool   $text_editor Whether only the Text editor is expected.
+	 */
+	public function test_render_field_uses_text_editor_for_placeholders( $value, $text_editor ) {
+		$field = $this->get_field(
+			array(
+				'id'           => 'acf-test_wysiwyg',
+				'name'         => 'acf[field_test_wysiwyg]',
+				'value'        => $value,
+				'tabs'         => 'all',
+				'media_upload' => 0,
+			)
+		);
+
+		add_filter( 'user_can_richedit', '__return_true' );
+		add_filter( 'wp_default_editor', array( $this, 'visual_editor' ) );
+		ob_start();
+		$this->field_instance->render_field( $field );
+		$html = ob_get_clean();
+		remove_filter( 'user_can_richedit', '__return_true' );
+		remove_filter( 'wp_default_editor', array( $this, 'visual_editor' ) );
+
+		$this->assertSame( $text_editor, str_contains( $html, 'html-active' ) );
+		$this->assertSame( ! $text_editor, str_contains( $html, 'wp-editor-tabs' ) );
+	}
+
+	/**
+	 * Makes the Visual editor the default.
+	 *
+	 * @return string
+	 */
+	public function visual_editor() {
+		return 'tinymce';
+	}
+
+	/**
+	 * Data provider for test_render_field_uses_text_editor_for_placeholders.
+	 *
+	 * @return array
+	 */
+	public function placeholder_values() {
+		return array(
+			'plain'           => array( '<p>Hello <strong>there</strong></p>', false ),
+			'protected'       => array( '<p>Hi</p><!--mce:protected %3Cscript%3E-->', true ),
+			'preserve'        => array( '<img src="x.png" data-wp-preserve="%3Cscript%3E">', true ),
+			'mce attribute'   => array( '<a href="/" data-mce-href="javascript:alert(1)">x</a>', true ),
+			'marker in title' => array( '<p title="data-wpview-marker=">%3Cscript%3E"</p><p>z data-wpview-</p>', true ),
+			'encoded marker'  => array( '<p title="data&#45;wpview-marker=">%3Cscript%3E"</p>', true ),
+		);
+	}
 }

@@ -1052,17 +1052,25 @@ function acf_shortcode( $atts ) {
 		return;
 	}
 
-	// If we've decoded to a post, ensure the post is publicly visible.
-	if ( false !== $atts['post_id'] && 'post' === $decoded_post_id['type'] ) {
-		$current_post_id = acf_decode_post_id( acf_get_valid_post_id() );
+	// WooCommerce orders are never public. With HPOS, an order's numeric ID decodes to `woo_order`.
+	$is_woo_order = 'woo_order' === $decoded_post_id['type'];
+
+	// If we've decoded to a post or an order, ensure it's publicly visible.
+	if ( false !== $atts['post_id'] && ( 'post' === $decoded_post_id['type'] || $is_woo_order ) ) {
 		$is_current_post = false;
 
-		// In previews the current post resolves to its latest revision, so the revision's parent also counts as the current post.
-		if ( 'post' === $current_post_id['type'] && $current_post_id['id'] ) {
-			$is_current_post = in_array( $decoded_post_id['id'], array( $current_post_id['id'], wp_is_post_revision( $current_post_id['id'] ) ), true );
+		if ( ! $is_woo_order ) {
+			$current_post_id = acf_decode_post_id( acf_get_valid_post_id() );
+
+			// In previews the current post resolves to its latest revision, so the revision's parent also counts as the current post.
+			if ( 'post' === $current_post_id['type'] && $current_post_id['id'] ) {
+				$is_current_post = in_array( $decoded_post_id['id'], array( $current_post_id['id'], wp_is_post_revision( $current_post_id['id'] ) ), true );
+			}
 		}
 
-		if ( ! $is_current_post && ! is_post_publicly_viewable( $decoded_post_id['id'] ) && apply_filters( 'acf/shortcode/prevent_access_to_fields_on_non_public_posts', true ) ) {
+		$is_public = ! $is_woo_order && is_post_publicly_viewable( $decoded_post_id['id'] );
+
+		if ( ! $is_current_post && ! $is_public && apply_filters( 'acf/shortcode/prevent_access_to_fields_on_non_public_posts', true ) ) {
 			if ( is_preview() ) {
 				return apply_filters( 'acf/shortcode/post_not_public_message', esc_html__( '[The ACF shortcode cannot display fields from non-public posts]', 'secure-custom-fields' ) );
 			} else {
@@ -1071,28 +1079,15 @@ function acf_shortcode( $atts ) {
 		}
 	}
 
-	$access_already_prevented = apply_filters( 'acf/prevent_access_to_unknown_fields', false );
-	$filter_applied           = false;
-
-	if ( ! $access_already_prevented ) {
-		$filter_applied = true;
-		add_filter( 'acf/prevent_access_to_unknown_fields', '__return_true' );
-	}
-
-	// Try to get the field value, ensuring any non-safe HTML is stripped from wysiwyg fields via `acf_the_content`
-	$field = get_field_object( $atts['field'], $post_id, $atts['format_value'], true, true );
+	// Check the field before formatting its value, which runs the shortcodes in a WYSIWYG value.
+	$unformatted_field = acf_maybe_get_field( $atts['field'], $post_id );
 
 	// Don't output another field's value through a field of the same name selected by key.
-	if ( $field && ! scf_field_owns_stored_value( $field, $post_id ) ) {
-		if ( $filter_applied ) {
-			remove_filter( 'acf/prevent_access_to_unknown_fields', '__return_true' );
-		}
+	if ( $unformatted_field && ! scf_field_owns_stored_value( $unformatted_field, $post_id ) ) {
 		return;
 	}
 
-	$value = $field ? $field['value'] : get_field( $atts['field'], $post_id, $atts['format_value'], true );
-
-	$field_type = is_array( $field ) && isset( $field['type'] ) ? $field['type'] : 'text';
+	$field_type = is_array( $unformatted_field ) && isset( $unformatted_field['type'] ) ? $unformatted_field['type'] : 'text';
 
 	// Allow config errors to show for appropriate caps checked users.
 	$display_errors_to_user = apply_filters( 'acf/shortcode/display_admin_errors', 'manage_options' );
@@ -1105,7 +1100,14 @@ function acf_shortcode( $atts ) {
 		}
 	}
 
-	if ( isset( $field['allow_in_bindings'] ) && ! $field['allow_in_bindings'] ) {
+	$field_not_allowed = isset( $unformatted_field['allow_in_bindings'] ) && ! $unformatted_field['allow_in_bindings'];
+
+	// Check object-level visibility for non-post targets (terms, comments, sites).
+	if ( ! $field_not_allowed && ! scf_shortcode_can_read_object( $decoded_post_id, $unformatted_field ) ) {
+		$field_not_allowed = true;
+	}
+
+	if ( $field_not_allowed ) {
 		if ( is_preview() || current_user_can( $display_errors_to_user ) ) {
 			return apply_filters( 'acf/shortcode/field_not_allowed_message', '[' . esc_html__( 'The requested ACF field is not available through Block Bindings or the ACF Shortcode. Enable "Allow Access to Value in Editor UI" for this field or set allow_in_bindings to true in the field definition.', 'secure-custom-fields' ) . ']' );
 		} else {
@@ -1113,16 +1115,58 @@ function acf_shortcode( $atts ) {
 		}
 	}
 
-	if ( apply_filters( 'acf/shortcode/prevent_access', false, $atts, $decoded_post_id['id'], $decoded_post_id['type'], $field_type, $field ) ) {
-		return;
+	// Stop a field whose value shows itself through the shortcode, directly or through another field.
+	$rendering_key = implode(
+		':',
+		array(
+			get_current_blog_id(),
+			$decoded_post_id['type'],
+			$decoded_post_id['id'],
+			$unformatted_field ? $unformatted_field['name'] : $atts['field'],
+		)
+	);
+	$rendering     = acf_get_store( 'shortcode-rendering' );
+
+	if ( ! $rendering ) {
+		$rendering = acf_register_store( 'shortcode-rendering' );
 	}
 
-	// Temporarily always get the unescaped version for action comparison.
-	$unescaped_value = get_field( $atts['field'], $post_id, $atts['format_value'], false );
+	if ( $rendering->has( $rendering_key ) ) {
+		if ( is_preview() ) {
+			return '[' . esc_html__( 'The ACF shortcode cannot display a field inside its own value.', 'secure-custom-fields' ) . ']';
+		} else {
+			return;
+		}
+	}
 
-	// Remove the filter preventing access to unknown filters now we've got all the values.
-	if ( $filter_applied ) {
-		remove_filter( 'acf/prevent_access_to_unknown_fields', '__return_true' );
+	$rendering->set( $rendering_key, true );
+
+	$access_already_prevented = apply_filters( 'acf/prevent_access_to_unknown_fields', false );
+	$filter_applied           = false;
+
+	try {
+		if ( ! $access_already_prevented ) {
+			$filter_applied = true;
+			add_filter( 'acf/prevent_access_to_unknown_fields', '__return_true' );
+		}
+
+		// Try to get the field value, ensuring any non-safe HTML is stripped from wysiwyg fields via `acf_the_content`
+		$field = get_field_object( $atts['field'], $post_id, $atts['format_value'], true, true );
+		$value = $field ? $field['value'] : get_field( $atts['field'], $post_id, $atts['format_value'], true );
+
+		if ( apply_filters( 'acf/shortcode/prevent_access', false, $atts, $decoded_post_id['id'], $decoded_post_id['type'], $field_type, $field ) ) {
+			return;
+		}
+
+		// Temporarily always get the unescaped version for action comparison.
+		$unescaped_value = get_field( $atts['field'], $post_id, $atts['format_value'], false );
+	} finally {
+		// Remove the filter preventing access to unknown fields now we've got all the values, or returned early.
+		if ( $filter_applied ) {
+			remove_filter( 'acf/prevent_access_to_unknown_fields', '__return_true' );
+		}
+
+		$rendering->remove( $rendering_key );
 	}
 
 	// Reduce User data to IDs. The escaped value is rebuilt from the reduced value, as escaping turns user objects into false.
@@ -1153,6 +1197,32 @@ function acf_shortcode( $atts ) {
 add_shortcode( 'acf', 'acf_shortcode' );
 
 /**
+ * Checks whether the shortcode may read fields from a non-post object.
+ *
+ * @since SCF 6.9.12
+ *
+ * @param array       $decoded_post_id The decoded post ID (`type` and `id`).
+ * @param array|false $field           The field array, or false if not found.
+ * @return boolean
+ */
+function scf_shortcode_can_read_object( $decoded_post_id, $field ) {
+	switch ( $decoded_post_id['type'] ) {
+		case 'term':
+			// Require a publicly viewable taxonomy (blocks menus and private taxonomies).
+			$term = get_term( (int) $decoded_post_id['id'] );
+			return $term instanceof WP_Term && is_taxonomy_viewable( $term->taxonomy );
+
+		case 'comment':
+		case 'blog':
+			// Comment and site fields require explicit opt-in via allow_in_bindings.
+			return is_array( $field ) && ! empty( $field['allow_in_bindings'] );
+
+		default:
+			return true;
+	}
+}
+
+/**
  * Stops the [acf] shortcode from running in block output that was not written by the post author.
  *
  * Core renders blocks before it runs do_shortcode() on post content and block widgets, so text that a
@@ -1176,9 +1246,14 @@ function scf_escape_shortcode_in_untrusted_block( $block_content, $block ) {
 		'core/post-comments',
 		'core/query-title',
 		'core/rss',
+		'core/breadcrumbs',
 	);
 
-	if ( ! in_array( $block['blockName'], $untrusted_blocks, true ) ) {
+	// Legacy widgets that list posts, comments, terms or feed items. Text and Custom HTML widgets hold the author's own content.
+	$listing_widgets = array( 'recent-posts', 'recent-comments', 'tag_cloud', 'rss', 'categories', 'archives' );
+	$is_listing      = 'core/legacy-widget' === $block['blockName'] && in_array( $block['attrs']['idBase'] ?? '', $listing_widgets, true );
+
+	if ( ! $is_listing && ! in_array( $block['blockName'], $untrusted_blocks, true ) ) {
 		return $block_content;
 	}
 

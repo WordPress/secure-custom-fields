@@ -1698,9 +1698,10 @@ function acf_get_grouped_posts( $args ) {
 		$args['acf_restrict_unreadable_posts'] = true;
 	}
 
-	// find array of post_type
-	$post_types          = acf_get_array( $args['post_type'] );
+	// find array of post_type, deduplicated so each type is only queried and grouped once
+	$post_types          = array_values( array_unique( acf_get_array( $args['post_type'] ) ) );
 	$is_single_post_type = ( count( $post_types ) === 1 );
+	$args['post_type']   = $post_types;
 
 	// WordPress 6.8+ sorts post_type arrays for cache key generation
 	// We need to use the same sorted order when processing results

@@ -211,6 +211,12 @@ if ( ! class_exists( 'acf_field_wysiwyg' ) ) :
 				$field['media_upload'] = 0;
 			}
 
+			// The Visual editor turns its own placeholders back into markup when it saves, so a value that holds one only gets the Text editor.
+			if ( is_string( $field['value'] ) && preg_match( '/mce:protected|data-(?:mce-|wp-preserve|wp-media|wpview-)/i', html_entity_decode( $field['value'], ENT_QUOTES | ENT_HTML5 ) ) ) {
+				$default_editor = 'html';
+				$show_tabs      = false;
+			}
+
 			// mode
 			$switch_class = ( $default_editor === 'html' ) ? 'html-active' : 'tmce-active';
 

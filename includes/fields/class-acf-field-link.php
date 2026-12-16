@@ -88,6 +88,11 @@ if ( ! class_exists( 'acf_field_link' ) ) :
 			// render scripts/styles
 			acf_enqueue_uploader();
 
+			// A legacy post ID can come from the request when a form is shown again, so only expand posts the user can read.
+			if ( is_numeric( $field['value'] ) && ! acf_current_user_can_read_post( (int) $field['value'], $field ) ) {
+				$field['value'] = '';
+			}
+
 			// get link
 			$link = $this->get_link( $field['value'] );
 
@@ -176,6 +181,11 @@ if ( ! class_exists( 'acf_field_link' ) ) :
 		 * @return  $value (mixed) the modified value
 		 */
 		function format_value( $value, $post_id, $field ) {
+
+			// Check a legacy post ID like the other relational fields, as block data can name any post.
+			if ( is_numeric( $value ) ) {
+				$value = acf_remove_unreadable_formatted_post_ids( $value, $post_id, $field );
+			}
 
 			// bail early if no value
 			if ( empty( $value ) ) {

@@ -247,6 +247,19 @@ class Test_ACF_REST_Reference_Sanitization extends BaseTestCase {
 			acf_rest_reduce_icon_picker_reference( 'https://example.org/wp-content/uploads/private.png', $hidden_raw, $field )
 		);
 
+		// The field resolves the stored ID with intval(), so a value that only starts with the ID names the same attachment.
+		$loose_raw = array(
+			'type'  => 'media_library',
+			'value' => $this->draft_id . 'x',
+		);
+		$this->assertSame(
+			array(
+				'type'  => 'media_library',
+				'value' => $this->draft_id,
+			),
+			acf_rest_reduce_icon_picker_reference( 'https://example.org/wp-content/uploads/private.png', $loose_raw, $field )
+		);
+
 		$public_raw = array(
 			'type'  => 'media_library',
 			'value' => $this->public_id,
