@@ -215,6 +215,15 @@ eg. [acf field="heading" post_id="123" format_value="1"]
 * @param array $atts The shortcode attributes.
 * @return string|void
 
+## `scf_shortcode_can_read_object()`
+
+Checks whether the shortcode may read fields from a non-post object.
+
+* @since SCF 6.9.12
+* @param array       $decoded_post_id The decoded post ID (`type` and `id`).
+* @param array|false $field           The field array, or false if not found.
+* @return boolean
+
 ## `scf_escape_shortcode_in_untrusted_block()`
 
 Stops the [acf] shortcode from running in block output that was not written by the post author.

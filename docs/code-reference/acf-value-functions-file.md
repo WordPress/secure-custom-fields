@@ -1,5 +1,16 @@
 # Acf Value Functions Global Functions
 
+## `scf_get_value_cache_key()`
+
+Returns the key a value is cached under in the "values" store.
+
+* Escapes ":" so a field named "link:escaped" can't share a key with the escaped value of "link".
+* @since SCF 6.9.12
+* @param integer|string $post_id    The post id.
+* @param string         $field_name The field name.
+* @param string         $format     Optional. Empty for the raw value, or "formatted" or "escaped".
+* @return string The cache key.
+
 ## `acf_get_reference()`
 
 acf_get_reference

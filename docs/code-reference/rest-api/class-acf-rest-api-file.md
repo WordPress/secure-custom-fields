@@ -110,8 +110,7 @@ maybe_apply_per_object_schema() and enrich_options_endpoint_args().
 
 ### `validate_rest_arg`
 
-Validate the request args. Mostly a wrapper for `rest_validate_request_arg()`, but also
-fires off a filter, so we can add some custom validation for specific fields.
+Validate the request args against the schema, with `rest_validate_request_arg()`.
 
 * This will likely no longer be needed once WordPress implements something like `validate_callback`
 and `sanitize_callback` for nested schema properties, see:
@@ -120,6 +119,15 @@ and `sanitize_callback` for nested schema properties, see:
 * @param \WP_REST_Request $request
 * @param string           $param
 * @return boolean|WP_Error
+
+### `validate_rest_fields`
+
+Runs the field validators on the `acf` argument after the route's permission check.
+
+* @since SCF 6.9.12
+* @param mixed           $result  The dispatch result, or null to let the route handle the request.
+* @param WP_REST_Request $request The request.
+* @return mixed The unchanged result, or a 400 error if a value isn't valid.
 
 ### `is_password_protected_content_hidden`
 
