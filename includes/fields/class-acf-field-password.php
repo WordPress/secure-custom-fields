@@ -29,6 +29,8 @@ if ( ! class_exists( 'acf_field_password' ) ) :
 				'prepend'     => '',
 				'append'      => '',
 			);
+
+			$this->supports['bindings'] = false;
 		}
 
 

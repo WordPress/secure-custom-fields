@@ -809,7 +809,7 @@
 
 			$.ajax(
 				{
-					url: ajaxurl,
+					url: acf.get( 'ajaxurl' ),
 					method: 'POST',
 					dataType: 'json',
 					data: ajaxData,

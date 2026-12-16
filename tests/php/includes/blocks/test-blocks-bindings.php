@@ -453,6 +453,28 @@ class Test_Blocks_Bindings extends BaseTestCase {
 	}
 
 	/**
+	 * A field that isn't allowed in bindings isn't formatted, so shortcodes in its value don't run.
+	 */
+	public function test_get_value_does_not_format_a_disallowed_field() {
+		update_field( 'bindings_private', 'Private value', $this->post_id );
+		acf_get_store( 'values' )->reset();
+
+		$formatted = 0;
+		$count     = static function ( $value ) use ( &$formatted ) {
+			++$formatted;
+			return $value;
+		};
+		add_filter( 'acf/format_value/key=field_bindings_private', $count );
+
+		$bindings = $this->register_source();
+		$bindings->get_value( array( 'key' => 'field_bindings_private' ), $this->get_block_instance(), 'content' );
+
+		remove_filter( 'acf/format_value/key=field_bindings_private', $count );
+
+		$this->assertSame( 0, $formatted );
+	}
+
+	/**
 	 * Test that local fields without allow_in_bindings return nothing on the front end.
 	 */
 	public function test_get_value_defaults_local_fields_to_disallowed() {

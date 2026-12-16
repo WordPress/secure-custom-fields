@@ -518,6 +518,11 @@ class FieldGroup extends AbstractAbilityGroup {
 			$field['conditional_logic'] = $this->sanitize_conditional_logic( $field['conditional_logic'] );
 		}
 
+		// Default new fields to false to match the field group editor (unset is treated as enabled for legacy fields).
+		if ( ! isset( $field['allow_in_bindings'] ) && ! empty( $field['type'] ) && acf_field_type_supports( $field['type'], 'bindings', true ) ) {
+			$field['allow_in_bindings'] = false;
+		}
+
 		return $field;
 	}
 

@@ -819,4 +819,47 @@ class Test_Validation extends BaseTestCase {
 
 		acf_validate_save_post( true );
 	}
+
+	/**
+	 * Only users with the SCF capability may validate post type, taxonomy and options page settings.
+	 */
+	public function test_internal_post_type_validation_requires_capability() {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Simulated validation request.
+		$_POST    = array(
+			'_acf_screen'   => 'post_type',
+			'post_type'     => 'acf-post-type',
+			'acf_post_type' => array(
+				'post_type' => 'page',
+				'labels'    => array(
+					'name'          => 'Pages',
+					'singular_name' => 'Page',
+				),
+			),
+		);
+		$_REQUEST = $_POST;
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+		$errors = array();
+		foreach ( array( 'editor', 'administrator' ) as $role ) {
+			wp_set_current_user(
+				wp_insert_user(
+					array(
+						'user_login' => 'internal-type-' . $role,
+						'user_pass'  => 'password',
+						'role'       => $role,
+					)
+				)
+			);
+			acf_reset_validation_errors();
+			acf()->validation->acf_validate_save_post();
+			$errors[ $role ] = acf_get_validation_errors();
+		}
+		wp_set_current_user( 0 );
+		acf_reset_validation_errors();
+		$_POST    = array();
+		$_REQUEST = array();
+
+		$this->assertEmpty( $errors['editor'] );
+		$this->assertNotEmpty( $errors['administrator'] );
+	}
 }

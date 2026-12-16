@@ -856,6 +856,8 @@ function acf_prepare_block( $block ) {
 		'post_types',
 		'use_post_meta',
 		'allow_dangerous_preview_scripts',
+		'auto_inline_editing',
+		'acf_block_version',
 	);
 	$block     = array_diff_key( $block, array_flip( $protected ) );
 
@@ -2284,11 +2286,11 @@ function acf_add_block_meta_values( $block, $post_id ) {
 		$value = acf_get_value( $post_id, $field );
 
 		// Make sure we got a value (i.e. $allow_load = true).
-		if ( ! $store->has( "{$post_id}:{$field['name']}" ) ) {
+		if ( ! $store->has( scf_get_value_cache_key( $post_id, $field['name'] ) ) ) {
 			continue;
 		}
 
-		$store->set( "{$block_id}:{$field['name']}", $value );
+		$store->set( scf_get_value_cache_key( $block_id, $field['name'] ), $value );
 
 		$values[ $field['name'] ]       = $value;
 		$values[ '_' . $field['name'] ] = $field['key']; // TODO: Is there a better way to generate this?

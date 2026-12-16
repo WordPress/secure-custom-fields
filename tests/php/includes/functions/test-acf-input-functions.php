@@ -174,6 +174,18 @@ class Test_ACF_Input_Functions extends BaseTestCase {
 		$this->assertStringContainsString( '&lt;script&gt;', $result );
 	}
 
+	/**
+	 * Test that a browser reads back the exact stored value, entities included.
+	 */
+	public function test_acf_esc_attrs_value_round_trips() {
+		$stored = 'Watch &lt;iframe src=&quot;x&quot;&gt; &amp; &#60;b&#62; <i>';
+
+		foreach ( array( acf_get_hidden_input( array( 'value' => $stored ) ), acf_get_text_input( array( 'value' => $stored ) ) ) as $html ) {
+			$this->assertSame( 1, preg_match( '/value="([^"]*)"/', $html, $match ) );
+			$this->assertSame( $stored, html_entity_decode( $match[1], ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		}
+	}
+
 	// =========================================================================
 	// acf_esc_html() Tests
 	// =========================================================================

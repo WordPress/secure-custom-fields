@@ -192,6 +192,25 @@ class Test_Form_Front extends BaseTestCase {
 	}
 
 	/**
+	 * Test the default return URL doesn't take its host or port from the Host header.
+	 */
+	public function test_validate_form_default_return_ignores_host_header() {
+		$server     = $_SERVER;
+		$form_front = new acf_form_front();
+		$home       = wp_parse_url( home_url() );
+		$home_host  = $home['host'] . ( isset( $home['port'] ) ? ':' . $home['port'] : '' );
+
+		$_SERVER['REQUEST_URI'] = '/form/?a=1';
+		foreach ( array( 'evil.example', $home['host'] . ':8443' ) as $host ) {
+			$_SERVER['HTTP_HOST'] = $host;
+			$args                 = $form_front->validate_form( array() );
+			$this->assertSame( 'http://' . $home_host . '/form/?a=1&updated=true', $args['return'], $host );
+		}
+
+		$_SERVER = $server;
+	}
+
+	/**
 	 * Test add_form stores form settings.
 	 */
 	public function test_add_form_stores_settings() {

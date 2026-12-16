@@ -76,6 +76,13 @@ class Test_Protected_Content_Output extends BaseTestCase {
 						'allow_in_bindings' => true,
 					),
 					array(
+						'key'               => 'field_protected_output_hidden',
+						'name'              => 'protected_output_hidden',
+						'label'             => 'Hidden',
+						'type'              => 'text',
+						'allow_in_bindings' => false,
+					),
+					array(
 						'key'               => 'field_protected_output_user',
 						'name'              => 'protected_output_user',
 						'label'             => 'User',
@@ -114,6 +121,7 @@ class Test_Protected_Content_Output extends BaseTestCase {
 		acf_remove_local_field_group( 'group_protected_output' );
 		acf_remove_local_field( 'field_protected_output_text' );
 		acf_remove_local_field( 'field_protected_output_user' );
+		acf_remove_local_field( 'field_protected_output_hidden' );
 		acf_get_store( 'values' )->reset();
 		unset( $GLOBALS['post'] );
 		$GLOBALS['wp_query'] = $GLOBALS['wp_the_query']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
@@ -238,13 +246,68 @@ class Test_Protected_Content_Output extends BaseTestCase {
 
 		$this->assertSame( 'Public value', do_shortcode( $shortcode ) );
 
-		foreach ( array( 'core/latest-comments', 'core/comments', 'core/comment-template', 'core/post-comments', 'core/rss' ) as $block_name ) {
+		foreach ( array( 'core/latest-comments', 'core/comments', 'core/comment-template', 'core/post-comments', 'core/rss', 'core/breadcrumbs' ) as $block_name ) {
 			$block_content = $this->render_block_output( $block_name, '<p>' . $shortcode . '</p>' );
 			$this->assertStringNotContainsString( 'Public value', do_shortcode( $block_content ), $block_name );
 		}
 
+		$recent_comments = $this->render_block_output( 'core/legacy-widget', '<p>' . $shortcode . '</p>', array( 'idBase' => 'recent-comments' ) );
+		$this->assertStringNotContainsString( 'Public value', do_shortcode( $recent_comments ), 'core/legacy-widget recent-comments' );
+
+		$custom_html = $this->render_block_output( 'core/legacy-widget', '<p>' . $shortcode . '</p>', array( 'idBase' => 'custom_html' ) );
+		$this->assertSame( '<p>Public value</p>', do_shortcode( $custom_html ) );
+
 		$paragraph = $this->render_block_output( 'core/paragraph', '<p>' . $shortcode . '</p>' );
 		$this->assertSame( '<p>Public value</p>', do_shortcode( $paragraph ) );
+	}
+
+	/**
+	 * A field that isn't allowed in the shortcode isn't formatted, so shortcodes in its value don't run.
+	 */
+	public function test_shortcode_does_not_format_a_disallowed_field() {
+		update_field( 'protected_output_hidden', 'Hidden value', $this->public_id );
+		acf_get_store( 'values' )->reset();
+
+		$formatted = 0;
+		$count     = static function ( $value ) use ( &$formatted ) {
+			++$formatted;
+			return $value;
+		};
+		add_filter( 'acf/format_value/key=field_protected_output_hidden', $count );
+
+		$GLOBALS['post'] = get_post( $this->public_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$output          = do_shortcode( '[acf field="protected_output_hidden" post_id="' . $this->public_id . '"]' );
+
+		remove_filter( 'acf/format_value/key=field_protected_output_hidden', $count );
+
+		$this->assertStringNotContainsString( 'Hidden value', (string) $output );
+		$this->assertSame( 0, $formatted );
+	}
+
+	/**
+	 * A field whose value shows itself through the shortcode is output once, not until PHP runs out of memory.
+	 */
+	public function test_shortcode_stops_a_field_that_shows_itself() {
+		$shortcode = '[acf field="protected_output_text" post_id="' . $this->public_id . '"]';
+		update_field( 'protected_output_text', 'Loop ' . $shortcode, $this->public_id );
+		acf_get_store( 'values' )->reset();
+
+		$depth = 0;
+		$guard = static function ( $value ) use ( &$depth ) {
+			if ( ++$depth > 5 ) {
+				return '';
+			}
+			return do_shortcode( $value );
+		};
+		add_filter( 'acf/format_value/key=field_protected_output_text', $guard );
+
+		$GLOBALS['post'] = get_post( $this->public_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$output          = do_shortcode( $shortcode );
+
+		remove_filter( 'acf/format_value/key=field_protected_output_text', $guard );
+
+		$this->assertSame( 1, $depth );
+		$this->assertStringContainsString( 'Loop', (string) $output );
 	}
 
 	/**
@@ -274,12 +337,13 @@ class Test_Protected_Content_Output extends BaseTestCase {
 	 *
 	 * @param string $block_name    The block name.
 	 * @param string $block_content The block output.
+	 * @param array  $attrs         The block attributes.
 	 * @return string
 	 */
-	private function render_block_output( $block_name, $block_content ) {
+	private function render_block_output( $block_name, $block_content, $attrs = array() ) {
 		$parsed_block = array(
 			'blockName'    => $block_name,
-			'attrs'        => array(),
+			'attrs'        => $attrs,
 			'innerBlocks'  => array(),
 			'innerHTML'    => $block_content,
 			'innerContent' => array( $block_content ),

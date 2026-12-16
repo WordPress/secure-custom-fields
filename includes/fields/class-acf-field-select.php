@@ -324,7 +324,7 @@ if ( ! class_exists( 'acf_field_select' ) ) :
 						continue;
 					}
 
-					$option = esc_attr( $value );
+					$option = (string) $value;
 
 					$select['choices'][ $option ] = $option;
 				}

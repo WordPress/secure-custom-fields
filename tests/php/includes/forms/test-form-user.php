@@ -236,6 +236,93 @@ class Test_Form_User extends BaseTestCase {
 	}
 
 	/**
+	 * Test filter_pre_load_value unslashes the POST value, which WordPress slashes.
+	 */
+	public function test_filter_pre_load_value_unslashes_post_value() {
+		$form_user = new ACF_Form_User();
+
+		$field = array(
+			'key'  => 'field_456',
+			'name' => 'test_field',
+		);
+
+		$_POST['acf'] = wp_slash(
+			array(
+				'field_456' => 'It\'s a "value"',
+			)
+		);
+
+		$result = $form_user->filter_pre_load_value( null, 'user_1', $field );
+
+		$this->assertSame( 'It\'s a "value"', $result, 'Should return the value as it was typed' );
+
+		// Cleanup.
+		unset( $_POST['acf'] );
+	}
+
+	/**
+	 * Test filter_pre_load_value filters the POST value as a save would, for users without unfiltered_html.
+	 */
+	public function test_filter_pre_load_value_filters_html_without_unfiltered_html() {
+		$form_user = new ACF_Form_User();
+
+		$field = array(
+			'key'  => 'field_456',
+			'name' => 'test_field',
+		);
+
+		wp_set_current_user( 0 );
+		$this->assertFalse( acf_allow_unfiltered_html() );
+
+		$value        = array(
+			'<p>Bio</p><!---><iframe onload=alert(1)></iframe>-->',
+			'row' => array( '<a href="https://example.org/" onclick="alert(1)">link</a><script>alert(1)</script>' ),
+		);
+		$_POST['acf'] = wp_slash(
+			array(
+				'field_456' => $value,
+			)
+		);
+
+		$result = $form_user->filter_pre_load_value( null, 'user_0', $field );
+
+		$this->assertSame( wp_kses_post_deep( $value ), $result, 'Should return the value filtered by KSES' );
+		$this->assertStringContainsString( '<p>Bio</p>', $result[0], 'Should keep allowed HTML' );
+		$this->assertStringNotContainsString( '<iframe', $result[0], 'Should not return an iframe' );
+		$this->assertSame( '<a href="https://example.org/">link</a>alert(1)', $result['row'][0], 'Should filter nested values' );
+
+		// Cleanup.
+		unset( $_POST['acf'] );
+	}
+
+	/**
+	 * Test filter_pre_load_value keeps the POST value as given for users with unfiltered_html.
+	 */
+	public function test_filter_pre_load_value_keeps_html_with_unfiltered_html() {
+		$form_user = new ACF_Form_User();
+
+		$field = array(
+			'key'  => 'field_456',
+			'name' => 'test_field',
+		);
+
+		add_filter( 'acf/allow_unfiltered_html', '__return_true' );
+
+		$_POST['acf'] = wp_slash(
+			array(
+				'field_456' => '<iframe src="https://example.org/"></iframe>',
+			)
+		);
+
+		$result = $form_user->filter_pre_load_value( null, 'user_1', $field );
+
+		$this->assertSame( '<iframe src="https://example.org/"></iframe>', $result, 'Should return the value unfiltered' );
+
+		// Cleanup.
+		unset( $_POST['acf'] );
+	}
+
+	/**
 	 * Test admin_footer outputs JavaScript.
 	 */
 	public function test_admin_footer_outputs_script() {
@@ -256,9 +343,10 @@ class Test_Form_User extends BaseTestCase {
 	public function test_render_adds_pre_load_filter_with_post_data() {
 		$form_user = new ACF_Form_User();
 
-		$_POST['acf'] = array(
+		$_POST['acf']        = array(
 			'field_test' => 'test value',
 		);
+		$_POST['_acf_nonce'] = wp_create_nonce( 'user' );
 
 		// Return no field groups to prevent output.
 		add_filter(
@@ -282,7 +370,63 @@ class Test_Form_User extends BaseTestCase {
 		);
 
 		// Cleanup.
-		unset( $_POST['acf'] );
+		unset( $_POST['acf'], $_POST['_acf_nonce'] );
+	}
+
+	/**
+	 * Test render ignores POST data that was not sent by the user form.
+	 *
+	 * @dataProvider data_nonces_not_from_the_user_form
+	 *
+	 * @param mixed $nonce The submitted `_acf_nonce`, or null for none.
+	 */
+	public function test_render_does_not_add_pre_load_filter_without_valid_nonce( $nonce ) {
+		$form_user = new ACF_Form_User();
+
+		$_POST['acf'] = array(
+			'field_test' => 'test value',
+		);
+		if ( null !== $nonce ) {
+			$_POST['_acf_nonce'] = $nonce;
+		}
+
+		// Return no field groups to prevent output.
+		add_filter(
+			'acf/get_field_groups',
+			function () {
+				return array();
+			}
+		);
+
+		$form_user->render(
+			array(
+				'user_id' => 0,
+				'view'    => 'register',
+				'el'      => 'div',
+			)
+		);
+
+		$this->assertFalse(
+			has_filter( 'acf/pre_load_value', array( $form_user, 'filter_pre_load_value' ) ),
+			'Should not add pre_load_value filter when the form nonce is missing or invalid'
+		);
+
+		// Cleanup.
+		unset( $_POST['acf'], $_POST['_acf_nonce'] );
+	}
+
+	/**
+	 * Data provider: `_acf_nonce` values that do not come from the user form.
+	 *
+	 * @return array
+	 */
+	public function data_nonces_not_from_the_user_form() {
+		return array(
+			'no nonce'                  => array( null ),
+			'array'                     => array( array( 'not-a-nonce' ) ),
+			'nonce of another form'     => array( wp_create_nonce( 'post' ) ),
+			'nonce used up by the save' => array( false ),
+		);
 	}
 
 	/**

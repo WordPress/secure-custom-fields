@@ -332,6 +332,32 @@ class Test_Blocks extends BaseTestCase {
 	}
 
 	/**
+	 * Test that block attributes can't turn on auto inline editing or change the block version in acf_prepare_block().
+	 */
+	public function test_prepare_block_protects_inline_editing_settings() {
+		$this->register_block(
+			array(
+				'name'              => 'inline-editing-off',
+				'title'             => 'Inline Editing Off',
+				'render_template'   => 'template.php',
+				'acf_block_version' => 2,
+			)
+		);
+
+		$prepared = acf_prepare_block(
+			array(
+				'name'                => 'acf/inline-editing-off',
+				'id'                  => 'inline-editing-off',
+				'auto_inline_editing' => true,
+				'acf_block_version'   => 3,
+			)
+		);
+
+		$this->assertEmpty( $prepared['auto_inline_editing'] ?? false );
+		$this->assertSame( 2, $prepared['acf_block_version'] );
+	}
+
+	/**
 	 * Test the acf/blocks/allow_dangerous_preview_scripts filter.
 	 */
 	public function test_blocks_allow_dangerous_preview_scripts_filter() {

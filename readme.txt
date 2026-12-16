@@ -53,6 +53,28 @@ This plugin builds upon and is a fork of the previous work done by the contribut
 == Changelog ==
 = 6.9.12 =
 
+*Security*
+
+- The default return URL of `acf_form()` uses the site's own host, not the one in the request's `Host` header, so a cached form can't send visitors to another site. On multisite, the signed list of a form's fields only works on the site that rendered it.
+- AJAX searches for the User, Relationship and other fields return at most 100 results per page and start at page 1. Before, a subscriber could load every user on the site in one request. The Relationship field also ignores post types in the request that aren't text, which crashed the request, and repeated ones.
+- The Gallery field's AJAX requests need a logged-in user who can upload files or edit the attachment, and sorting only returns the order of attachments the user can read. Before, a visitor could sort the attachments of private posts and learn their order by title or date.
+- Hidden inputs and select options print a field's value so the browser sends back the exact stored text. Before, text like `&lt;iframe&gt;` came back as `<iframe>`, so saving a post a contributor wrote, without changing anything, could turn their text into markup.
+- The paginated Repeater and the block datastore always send their requests to the site's `admin-ajax.php`, not to a URL that markup on the page can replace.
+- Field values are cached under keys that can't collide, so a field whose name ends in `:escaped` or `:formatted` can't stand in for another field's escaped or formatted value.
+- WYSIWYG fields whose value holds the Visual editor's internal placeholders open in the Text editor only, so saving them can't turn the placeholders into markup.
+- Field validators for values sent to the REST API run after the request's permission check, so visitors who can't save the object can't read field choices or other settings from validation errors.
+- Block attributes saved in post content can't turn on auto inline editing or change the block version; both come from the block type.
+- The REST API doesn't return the URL of a private attachment from an Icon Picker value with extra characters after the attachment ID.
+- Link fields that still store a post ID from the old format only show the title and URL of a post the current user can read, as Post Object, Relationship and Page Link fields already do.
+- AJAX field validation only runs the validators of fields the visitor can edit, or of fields on a form they were shown. Before, anyone with the shared nonce could validate any field and learn about its settings.
+- User forms (register, profile, edit and add user) only show submitted field values again when the request has the form's nonce, and filter them the way a save does.
+- The `[acf]` shortcode doesn't output field values of WooCommerce orders, or of terms in taxonomies that aren't public, such as navigation menus. On comments and sites it only outputs fields that have "Allow Access to Value in Editor UI" turned on, not older fields saved without the setting.
+- AJAX validation of menu item and widget fields requires permission to edit menus and widgets, and validating post type, taxonomy and options page settings requires the SCF capability.
+- Password fields never output their value through the `[acf]` shortcode or Block Bindings, and the "Allow Access to Value in Editor UI" setting is hidden for them. Fields created through the field group ability default to not allowing access, like new fields in the field group editor.
+- The `[acf]` shortcode and Block Bindings check whether a field can be output before formatting its value, so shortcodes in the value of a field that can't be output no longer run.
+- A field whose value shows itself through the `[acf]` shortcode is output once, instead of running until PHP runs out of memory.
+- The `[acf]` shortcode no longer runs in the search term that the Breadcrumbs block prints, or in legacy widgets that list posts, comments, terms or feed items, such as Recent Comments and RSS.
+
 *Fixes*
 
 - A field list with more than one seamless Clone field now expands all of them. Before, the values of the second and later seamless clones were returned nested under the clone's name, for example in a Flexible Content layout.

@@ -298,6 +298,29 @@ class Test_ACF_Field_Select extends Abstract_ACF_Field_Test {
 	}
 
 	/**
+	 * Test created options print their stored value once encoded.
+	 */
+	public function test_render_field_created_options_keep_their_value() {
+		$field = $this->get_field(
+			array(
+				'id'             => 'acf-field_select_test',
+				'class'          => '',
+				'name'           => 'acf[field_select_test]',
+				'ui'             => 1,
+				'multiple'       => 1,
+				'create_options' => 1,
+				'value'          => array( 'Fish & Chips' ),
+			)
+		);
+
+		ob_start();
+		$this->field_instance->render_field( $field );
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( '<option value="Fish &amp; Chips" selected="selected"', $html );
+	}
+
+	/**
 	 * Clean up after each test.
 	 */
 	public function tear_down() {

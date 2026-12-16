@@ -722,6 +722,24 @@ class Test_SCF_AI_Abilities extends BaseTestCase {
 	}
 
 	/**
+	 * Imported fields are kept out of bindings unless asked for.
+	 */
+	public function test_prepare_field_for_ability_import_defaults_allow_in_bindings_to_false() {
+		$field_group = new FieldGroup();
+
+		$text = $field_group->prepare_field_for_ability_import( array( 'type' => 'text' ) );
+		$this->assertFalse( $text['allow_in_bindings'] );
+
+		$allowed = $field_group->prepare_field_for_ability_import(
+			array(
+				'type'              => 'text',
+				'allow_in_bindings' => true,
+			)
+		);
+		$this->assertTrue( $allowed['allow_in_bindings'] );
+	}
+
+	/**
 	 * Imported field limits and layouts are sanitized.
 	 */
 	public function test_prepare_field_for_ability_import_sanitizes_limits_and_layouts() {

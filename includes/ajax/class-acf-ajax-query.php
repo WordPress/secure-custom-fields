@@ -84,10 +84,16 @@ if ( ! class_exists( 'ACF_Ajax_Query' ) ) :
 
 			// Update query properties.
 			if ( isset( $request['page'] ) ) {
-				$this->page = intval( $request['page'] );
+				$this->page = max( 1, intval( $request['page'] ) );
 			}
 			if ( isset( $request['per_page'] ) ) {
-				$this->per_page = intval( $request['per_page'] );
+				// Check the raw value first, as intval() would turn "100junk" into 100 and an array into 1.
+				$per_page = is_numeric( $request['per_page'] ) ? intval( $request['per_page'] ) : 0;
+
+				// Ignore invalid values (non-numeric, 0 or negative) and keep the default. Cap the rest at 100.
+				if ( $per_page >= 1 ) {
+					$this->per_page = min( $per_page, 100 );
+				}
 			}
 			if ( isset( $request['search'] ) && acf_not_empty( $request['search'] ) ) {
 				$this->search    = sanitize_text_field( $request['search'] );

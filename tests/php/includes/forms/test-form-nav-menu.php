@@ -705,4 +705,51 @@ class Test_Form_Nav_Menu extends BaseTestCase {
 			}
 		}
 	}
+
+	/**
+	 * Only users who can edit menus may run menu item field validators.
+	 */
+	public function test_acf_validate_save_post_requires_edit_theme_options() {
+		acf_add_local_field(
+			array(
+				'key'      => 'field_menu_gate',
+				'name'     => 'menu_gate',
+				'label'    => 'Menu gate',
+				'type'     => 'text',
+				'required' => 1,
+			)
+		);
+		$_POST['menu-item-acf'] = array( 123 => array( 'field_menu_gate' => '' ) );
+
+		$form_nav_menu = new acf_form_nav_menu();
+		$errors        = array();
+		foreach ( array( 'subscriber', 'administrator' ) as $role ) {
+			$this->log_in_as( $role );
+			acf_reset_validation_errors();
+			$form_nav_menu->acf_validate_save_post();
+			$errors[ $role ] = acf_get_validation_errors();
+		}
+		wp_set_current_user( 0 );
+		acf_reset_validation_errors();
+
+		$this->assertEmpty( $errors['subscriber'] );
+		$this->assertNotEmpty( $errors['administrator'] );
+	}
+
+	/**
+	 * Logs in a new user with the given role.
+	 *
+	 * @param string $role The role.
+	 */
+	private function log_in_as( $role ) {
+		wp_set_current_user(
+			wp_insert_user(
+				array(
+					'user_login' => 'validate-gate-' . $role,
+					'user_pass'  => 'password',
+					'role'       => $role,
+				)
+			)
+		);
+	}
 }

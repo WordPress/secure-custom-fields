@@ -646,4 +646,55 @@ class Test_Form_Widget extends BaseTestCase {
 			}
 		}
 	}
+
+	/**
+	 * Only users who can edit widgets may run widget field validators.
+	 */
+	public function test_acf_validate_save_post_requires_edit_theme_options() {
+		acf_add_local_field(
+			array(
+				'key'      => 'field_widget_gate',
+				'name'     => 'widget_gate',
+				'label'    => 'Widget gate',
+				'type'     => 'text',
+				'required' => 1,
+			)
+		);
+		$_POST['_acf_widget_id']     = 'widget-test_widget';
+		$_POST['_acf_widget_number'] = '2';
+		$_POST['_acf_widget_prefix'] = 'widget-test_widget[2][acf]';
+		$_POST['widget-test_widget'] = array( '2' => array( 'acf' => array( 'field_widget_gate' => '' ) ) );
+
+		$form_widget = new acf_form_widget();
+		$errors      = array();
+		foreach ( array( 'subscriber', 'administrator' ) as $role ) {
+			$this->log_in_as( $role );
+			acf_reset_validation_errors();
+			$form_widget->acf_validate_save_post();
+			$errors[ $role ] = acf_get_validation_errors();
+		}
+		wp_set_current_user( 0 );
+		acf_reset_validation_errors();
+		$_POST = array();
+
+		$this->assertEmpty( $errors['subscriber'] );
+		$this->assertNotEmpty( $errors['administrator'] );
+	}
+
+	/**
+	 * Logs in a new user with the given role.
+	 *
+	 * @param string $role The role.
+	 */
+	private function log_in_as( $role ) {
+		wp_set_current_user(
+			wp_insert_user(
+				array(
+					'user_login' => 'validate-gate-' . $role,
+					'user_pass'  => 'password',
+					'role'       => $role,
+				)
+			)
+		);
+	}
 }

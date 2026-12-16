@@ -262,7 +262,8 @@ function acf_get_field_root_key( $field, $base = 'acf' ) {
  * @return string
  */
 function _acf_get_field_list_nonce_action( $render_id, $csv ) {
-	return 'acf/fields/' . $render_id . '/' . hash( 'sha256', $csv );
+	$blog_prefix = is_multisite() ? get_current_blog_id() . '/' : '';
+	return 'acf/fields/' . $blog_prefix . $render_id . '/' . hash( 'sha256', $csv );
 }
 
 /**
