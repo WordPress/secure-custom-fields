@@ -51,6 +51,13 @@ This plugin builds upon and is a fork of the previous work done by the contribut
 
 
 == Changelog ==
+= 6.9.12.1 =
+*Release Date TBD*
+
+*Security*
+
+- Hardened the WYSIWYG field's editor.
+
 = 6.9.12 =
 *Release Date 16th December 2026*
 
