@@ -231,6 +231,8 @@ if ( ! class_exists( 'acf_field_wysiwyg' ) ) :
 				'id'           => 'wp-' . $id . '-wrap',
 				'class'        => 'acf-editor-wrap wp-core-ui wp-editor-wrap ' . $switch_class,
 				'data-toolbar' => $field['toolbar'],
+				// The script only starts editors with this attribute. kses strips attributes that don't start with "data-", so values and posts can't add it.
+				'scf-editor'   => '',
 			);
 
 			// delay

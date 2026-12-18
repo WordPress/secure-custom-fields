@@ -7,7 +7,11 @@ describe( 'WYSIWYG Field initializeEditor', () => {
 	let originalJQuery;
 	let originalAcf;
 
-	const createField = ( textareaId ) => {
+	const createField = (
+		textareaId,
+		{ rendered = true, wraps = 1, ownWrap = true } = {}
+	) => {
+		const $el = {};
 		const textarea = {
 			attr: jest.fn( ( name ) =>
 				'id' === name ? textareaId : undefined
@@ -19,10 +23,20 @@ describe( 'WYSIWYG Field initializeEditor', () => {
 				return undefined === value ? 'content' : this;
 			} ),
 		};
-		const control = { hasClass: jest.fn( () => false ) };
+		const control = {
+			length: wraps,
+			hasClass: jest.fn( () => false ),
+			is: jest.fn(
+				( selector ) => rendered && '[scf-editor]' === selector
+			),
+			closest: jest.fn( () => ( {
+				is: ( field ) => ownWrap && field === $el,
+			} ) ),
+		};
 
 		return {
 			...fieldDefinition,
+			$el,
 			$control: jest.fn( () => control ),
 			$input: jest.fn( () => textarea ),
 			get: jest.fn(),
@@ -79,6 +93,27 @@ describe( 'WYSIWYG Field initializeEditor', () => {
 		[ '"', "'", 'x y', '<', '=', '', undefined ].forEach( ( id ) => {
 			createField( id ).initializeEditor();
 		} );
+
+		expect( global.acf.rename ).not.toHaveBeenCalled();
+		expect( global.acf.tinymce.initialize ).not.toHaveBeenCalled();
+	} );
+
+	it( 'skips an editor the server did not render', () => {
+		createField( 'reviewbox', { rendered: false } ).initializeEditor();
+
+		expect( global.acf.rename ).not.toHaveBeenCalled();
+		expect( global.acf.tinymce.initialize ).not.toHaveBeenCalled();
+	} );
+
+	it( 'skips a field that holds more than one editor', () => {
+		createField( 'reviewbox', { wraps: 2 } ).initializeEditor();
+
+		expect( global.acf.rename ).not.toHaveBeenCalled();
+		expect( global.acf.tinymce.initialize ).not.toHaveBeenCalled();
+	} );
+
+	it( "skips another field's editor", () => {
+		createField( 'reviewbox', { ownWrap: false } ).initializeEditor();
 
 		expect( global.acf.rename ).not.toHaveBeenCalled();
 		expect( global.acf.tinymce.initialize ).not.toHaveBeenCalled();
