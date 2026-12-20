@@ -337,7 +337,7 @@ if ( ! class_exists( 'ACF_Site_Health' ) ) {
 			$php_field_groups = array_filter(
 				$field_groups,
 				function ( $field_group ) {
-					return ! empty( $field_group['local'] ) && 'PHP' === $field_group['local'];
+					return ! empty( $field_group['local'] ) && 'php' === $field_group['local'];
 				}
 			);
 

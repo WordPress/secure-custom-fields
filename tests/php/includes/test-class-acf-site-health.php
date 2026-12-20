@@ -344,16 +344,12 @@ class Test_ACF_Site_Health extends BaseTestCase {
 	}
 
 	/**
-	 * Test that PHP field groups are not counted due to a case-sensitive comparison.
+	 * Test that PHP field groups are counted.
 	 */
-	public function test_php_field_group_count_does_not_match_lowercase_local() {
+	public function test_php_field_group_count_includes_lowercase_local() {
 		$values = $this->site_health->get_site_health_values();
 
-		// NOTE: documents current behavior — possible bug: acf_add_local_field_group()
-		// registers groups with 'local' => 'php' (lowercase), but the count filter in
-		// includes/class-acf-site-health.php compares against 'PHP' (uppercase), so
-		// PHP-registered field groups are never counted. Tracked in #456.
-		$this->assertSame( '0', $values['php_field_groups']['value'] );
+		$this->assertSame( '1', $values['php_field_groups']['value'] );
 	}
 
 	/**
