@@ -1997,6 +1997,67 @@ function acf_parse_save_blocks_callback( $matches ) {
 }
 
 /**
+ * Encodes bare ampersands in SCF block data before kses filters block attributes.
+ *
+ * Runs before core's wp_pre_kses_block_attributes(), as WordPress 7.2's kses saves "&section=" as "&sect;ion=".
+ *
+ * @since 6.9.13
+ *
+ * @param string $content Content to be run through kses.
+ * @return string
+ */
+function acf_pre_kses_normalize_block_data( $content ) {
+	static $running = false;
+
+	if ( $running || ! is_string( $content ) || strpos( $content, '<!--' ) === false || strpos( $content, 'wp:' ) === false ) {
+		return $content;
+	}
+
+	$running = true;
+
+	try {
+		$normalized = preg_replace_callback(
+			'/<!--\s+wp:(?P<name>[\S]+)\s+(?P<attrs>{[\S\s]+?})\s+(?P<void>\/)?-->/',
+			'acf_pre_kses_normalize_block_data_callback',
+			$content
+		);
+	} finally {
+		$running = false;
+	}
+
+	return null === $normalized ? $content : $normalized;
+}
+add_filter( 'pre_kses', 'acf_pre_kses_normalize_block_data', 9 );
+
+/**
+ * Callback used in preg_replace to encode bare ampersands in an SCF block comment's data.
+ *
+ * @since 6.9.13
+ *
+ * @param array $matches The preg matches.
+ * @return string
+ */
+function acf_pre_kses_normalize_block_data_callback( $matches ) {
+	$attrs = json_decode( $matches['attrs'], true );
+
+	if ( ! is_array( $attrs ) || empty( $attrs['data'] ) || ! acf_has_block_type( $matches['name'] ) ) {
+		return $matches[0];
+	}
+
+	$data = map_deep( $attrs['data'], 'acf_normalize_kses_ampersands' );
+
+	// Leave comments without bare ampersands exactly as they were.
+	if ( $data === $attrs['data'] ) {
+		return $matches[0];
+	}
+
+	$attrs['data'] = $data;
+	$void          = isset( $matches['void'] ) ? $matches['void'] : '';
+
+	return '<!-- wp:' . $matches['name'] . ' ' . acf_serialize_block_attributes( $attrs ) . ' ' . $void . '-->';
+}
+
+/**
  * Return or generate a block ID.
  *
  * @since ACF 6.0.0
