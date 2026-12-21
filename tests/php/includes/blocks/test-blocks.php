@@ -1371,6 +1371,25 @@ class Test_Blocks extends BaseTestCase {
 	}
 
 	/**
+	 * Test that kses keeps bare ampersands in block data.
+	 */
+	public function test_kses_keeps_ampersands_in_block_data() {
+		$this->register_block(
+			array(
+				'name'  => 'kses-block',
+				'title' => 'Kses Block',
+			)
+		);
+
+		$content = '<!-- wp:acf/kses-block {"name":"acf/kses-block","data":{"url":"https://example.com/?a=1\u0026section=y"}} /-->';
+
+		$this->assertSame(
+			'<!-- wp:acf/kses-block {"name":"acf/kses-block","data":{"url":"https://example.com/?a=1\u0026amp;section=y"}} /-->',
+			wp_kses_post( $content )
+		);
+	}
+
+	/**
 	 * Test save handling and meta value collection for use_post_meta blocks.
 	 */
 	public function test_parse_save_blocks_use_post_meta_collects_values() {
