@@ -161,6 +161,6 @@ While Secure Custom Fields makes it easier to manage and display custom fields w
 
 You can learn more about WordPress native custom fields here:
 
-👉 [WordPress Native Custom Fields](https://developer.wordpress.org/plugins/metadata/custom-fields/)
+👉 [WordPress Native Custom Fields](https://developer.wordpress.org/plugins/metadata/managing-post-metadata/)
 
 To access custom field values in your theme or plugin, use SCF functions you can learn more about SCF’s developer API in their official documentation.
