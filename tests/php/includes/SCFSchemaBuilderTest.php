@@ -367,6 +367,22 @@ class SCFSchemaBuilderTest extends BaseTestCase {
 	}
 
 	/**
+	 * Test resolve_refs resolves the local refs of an external file against that file.
+	 */
+	public function test_resolve_refs_resolves_local_refs_in_external_file() {
+		$schema = array(
+			'type'  => 'array',
+			'items' => array(
+				'$ref' => 'field.schema.json#/definitions/field',
+			),
+		);
+
+		$result = $this->builder->resolve_refs( $schema, $schema );
+
+		$this->assertSame( 0, substr_count( wp_json_encode( $result ), '$ref' ) );
+	}
+
+	/**
 	 * Test resolve_refs returns original schema for non-existent external file.
 	 */
 	public function test_resolve_refs_returns_original_for_missing_external_file() {
