@@ -134,6 +134,22 @@ class Test_SCF_Site_Health extends BaseTestCase {
 	}
 
 	/**
+	 * PHP-registered field groups are included in the Site Health count.
+	 */
+	public function test_php_field_groups_are_counted() {
+		$before = (int) $this->site_health->get_site_health_values()['php_field_groups']['value'];
+
+		$this->add_group( 'group_sh_php_counted', array() );
+
+		$values = $this->site_health->get_site_health_values();
+
+		$this->assertSame(
+			number_format_i18n( $before + 1 ),
+			$values['php_field_groups']['value']
+		);
+	}
+
+	/**
 	 * Builds a location rule.
 	 *
 	 * @param string $param    The rule param.
