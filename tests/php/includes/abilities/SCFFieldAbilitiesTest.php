@@ -24,6 +24,8 @@ require_once dirname( __DIR__, 4 ) . '/includes/abilities/class-scf-field-abilit
  */
 class SCFFieldAbilitiesTest extends BaseTestCase {
 
+	use SCF_Abilities_API_Test;
+
 	/**
 	 * Instance of SCF_Field_Abilities for testing
 	 *

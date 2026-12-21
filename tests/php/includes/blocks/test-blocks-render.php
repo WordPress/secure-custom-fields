@@ -342,9 +342,10 @@ class Test_Blocks_Render extends BaseTestCase {
 
 		$this->register_block(
 			array(
-				'name'            => 'preview-cache-block',
-				'title'           => 'Preview Cache Block',
-				'render_callback' => function ( $block, $content, $is_preview ) use ( &$captured_preview ) {
+				'name'              => 'preview-cache-block',
+				'title'             => 'Preview Cache Block',
+				'acf_block_version' => 1, // Version 3 blocks also cache their form.
+				'render_callback'   => function ( $block, $content, $is_preview ) use ( &$captured_preview ) {
 					$captured_preview = $is_preview;
 					echo 'PREVIEW-HTML';
 				},

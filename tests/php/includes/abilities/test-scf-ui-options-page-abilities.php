@@ -24,6 +24,8 @@ require_once dirname( __DIR__, 4 ) . '/includes/abilities/class-scf-ui-options-p
  */
 class Test_SCF_UI_Options_Page_Abilities extends BaseTestCase {
 
+	use SCF_Abilities_API_Test;
+
 	/**
 	 * Instance of SCF_UI_Options_Page_Abilities for testing
 	 *
