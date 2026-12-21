@@ -490,6 +490,42 @@ function acf_get_current_url() {
 }
 
 /**
+ * Encodes bare ampersands before a value goes through kses.
+ *
+ * Since WordPress 7.2, kses reads "&section=" in text as the "&sect" entity and saves "&sect;ion=".
+ * Encoding bare ampersands first gives the same result as older WordPress versions.
+ *
+ * @since 6.9.13
+ *
+ * @param mixed $value The value. Non-strings are returned unchanged.
+ * @return mixed
+ */
+function acf_normalize_kses_ampersands( $value ) {
+	if ( ! is_string( $value ) || strpos( $value, '&' ) === false ) {
+		return $value;
+	}
+
+	return wp_kses_normalize_entities( $value );
+}
+
+/**
+ * Runs wp_kses_post() over a value recursively, keeping bare ampersands.
+ *
+ * @since 6.9.13
+ *
+ * @param mixed $data The data to sanitize.
+ * @return mixed
+ */
+function acf_kses_post_deep( $data ) {
+	return map_deep(
+		$data,
+		static function ( $value ) {
+			return wp_kses_post( acf_normalize_kses_ampersands( $value ) );
+		}
+	);
+}
+
+/**
  * Sanitizes request arguments.
  *
  * @param mixed $args The data to sanitize.
@@ -512,10 +548,10 @@ function acf_sanitize_request_args( $args = array() ) {
 			}
 			return $sanitized;
 		case 'object':
-			return wp_kses_post_deep( $args );
+			return acf_kses_post_deep( $args );
 		case 'string':
 		default:
-			return wp_kses( $args, 'acf' );
+			return wp_kses( acf_normalize_kses_ampersands( $args ), 'acf' );
 	}
 }
 

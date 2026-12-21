@@ -466,7 +466,7 @@ class FieldGroup extends AbstractAbilityGroup {
 		}
 
 		if ( ! empty( $field['instructions'] ) ) {
-			$field['instructions'] = wp_kses_post( $field['instructions'] );
+			$field['instructions'] = wp_kses_post( acf_normalize_kses_ampersands( $field['instructions'] ) );
 		}
 
 		if ( ! empty( $field['placeholder'] ) ) {
@@ -511,7 +511,7 @@ class FieldGroup extends AbstractAbilityGroup {
 		}
 
 		if ( ! empty( $field['message'] ) ) {
-			$field['message'] = wp_kses_post( $field['message'] );
+			$field['message'] = wp_kses_post( acf_normalize_kses_ampersands( $field['message'] ) );
 		}
 
 		if ( ! empty( $field['conditional_logic'] ) && is_array( $field['conditional_logic'] ) ) {
