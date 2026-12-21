@@ -211,6 +211,37 @@ class Test_SCF_Field_Abilities_Extra_Settings extends BaseTestCase {
 	}
 
 	/**
+	 * The Abilities API checks every output with core's schema validator,
+	 * which raises a notice for each property without a valid `type`.
+	 */
+	public function test_outputs_pass_core_schema_validation_without_notices() {
+		$abilities = $this->get_registered_abilities();
+		$notices   = array();
+
+		add_filter( 'doing_it_wrong_trigger_error', '__return_false' );
+		add_action(
+			'doing_it_wrong_run',
+			function ( $function_name, $message ) use ( &$notices ) {
+				$notices[] = $message;
+			},
+			10,
+			2
+		);
+
+		$this->assertTrue(
+			rest_validate_value_from_schema( array( $this->text_field ), $abilities['scf/list-fields']['output_schema'], 'output' )
+		);
+		foreach ( self::SINGLE_FIELD_OUTPUT_ABILITIES as $ability_name ) {
+			$this->assertTrue(
+				rest_validate_value_from_schema( $this->text_field, $abilities[ $ability_name ]['output_schema'], 'output' ),
+				$ability_name
+			);
+		}
+
+		$this->assertSame( array(), $notices );
+	}
+
+	/**
 	 * The scf/export-field output keeps a setting from another plugin.
 	 */
 	public function test_export_output_accepts_a_setting_added_by_another_plugin() {
