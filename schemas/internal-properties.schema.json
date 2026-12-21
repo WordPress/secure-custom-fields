@@ -27,6 +27,7 @@
 			"description": "Internal prefix used for field naming during rendering."
 		},
 		"value": {
+			"type": [ "string", "number", "integer", "boolean", "array", "object", "null" ],
 			"description": "Current field value. Type varies by field type."
 		},
 		"id": {
