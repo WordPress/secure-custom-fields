@@ -41,3 +41,5 @@ if ( ! function_exists( 'wp_register_ability_category' ) ) {
 		return true;
 	}
 }
+
+require_once __DIR__ . '/trait-scf-abilities-api-test.php';

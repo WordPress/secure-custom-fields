@@ -20,6 +20,8 @@ require_once __DIR__ . '/class-test-scf-ai-schema-ability-group.php';
  */
 class Test_SCF_AI_Abilities extends BaseTestCase {
 
+	use SCF_Abilities_API_Test;
+
 	/**
 	 * Post type and taxonomy keys registered during a test.
 	 *

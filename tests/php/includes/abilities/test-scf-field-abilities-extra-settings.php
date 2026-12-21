@@ -26,6 +26,8 @@ require_once dirname( __DIR__, 4 ) . '/includes/abilities/class-scf-field-abilit
  */
 class Test_SCF_Field_Abilities_Extra_Settings extends BaseTestCase {
 
+	use SCF_Abilities_API_Test;
+
 	/**
 	 * A setting another plugin adds to every field (WPML's, from #621).
 	 */

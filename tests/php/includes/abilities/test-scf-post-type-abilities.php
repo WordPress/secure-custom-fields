@@ -24,6 +24,8 @@ require_once dirname( __DIR__, 4 ) . '/includes/abilities/class-scf-post-type-ab
  */
 class Test_SCF_Post_Type_Abilities extends BaseTestCase {
 
+	use SCF_Abilities_API_Test;
+
 	/**
 	 * Instance of SCF_Post_Type_Abilities for testing
 	 *

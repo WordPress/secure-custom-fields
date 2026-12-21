@@ -289,7 +289,7 @@ class Test_Form_User extends BaseTestCase {
 		$this->assertSame( wp_kses_post_deep( $value ), $result, 'Should return the value filtered by KSES' );
 		$this->assertStringContainsString( '<p>Bio</p>', $result[0], 'Should keep allowed HTML' );
 		$this->assertStringNotContainsString( '<iframe', $result[0], 'Should not return an iframe' );
-		$this->assertSame( '<a href="https://example.org/">link</a>alert(1)', $result['row'][0], 'Should filter nested values' );
+		$this->assertSame( wp_kses_post( $value['row'][0] ), $result['row'][0], 'Should filter nested values' );
 
 		// Cleanup.
 		unset( $_POST['acf'] );

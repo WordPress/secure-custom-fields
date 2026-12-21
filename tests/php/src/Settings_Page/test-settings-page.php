@@ -247,7 +247,8 @@ class Test_Settings_Page extends BaseTestCase {
 				'action'      => 'acf-settings',
 				'nonce'       => null === $nonce ? wp_create_nonce( 'acf_nonce' ) : $nonce,
 				'tab'         => $tab,
-				'acfSettings' => wp_slash( wp_json_encode( $settings ) ),
+				// Like JSON.stringify() in the settings page, which leaves "/" unescaped.
+				'acfSettings' => wp_slash( wp_json_encode( $settings, JSON_UNESCAPED_SLASHES ) ),
 			)
 		);
 	}

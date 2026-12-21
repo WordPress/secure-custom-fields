@@ -459,12 +459,19 @@ class Test_Blocks extends BaseTestCase {
 	 * Test a full block type registration.
 	 */
 	public function test_register_block_type_registers_block() {
-		$block = $this->register_block(
-			array(
-				'name'  => 'basic-block',
-				'title' => 'Basic Block',
-			)
-		);
+		$wp_version            = $GLOBALS['wp_version'];
+		$GLOBALS['wp_version'] = '7.0'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The defaults change on WordPress 7.1.
+
+		try {
+			$block = $this->register_block(
+				array(
+					'name'  => 'basic-block',
+					'title' => 'Basic Block',
+				)
+			);
+		} finally {
+			$GLOBALS['wp_version'] = $wp_version; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores the real version.
+		}
 
 		$this->assertIsArray( $block );
 		$this->assertSame( 'acf/basic-block', $block['name'] );

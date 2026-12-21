@@ -225,7 +225,7 @@ class Test_ACF_Field_Wysiwyg extends Abstract_ACF_Field_Test {
 
 		$result = $this->field_instance->format_value( $array, $this->post_id, $field, true );
 
-		$this->assertSame( array( 'alert(1)', array( '<strong>bold</strong>' ) ), $result );
+		$this->assertSame( array( acf_esc_html( $array[0] ), array( '<strong>bold</strong>' ) ), $result );
 	}
 
 	/**

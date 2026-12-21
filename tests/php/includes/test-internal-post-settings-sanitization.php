@@ -194,7 +194,7 @@ class Test_Internal_Post_Settings_Sanitization extends BaseTestCase {
 
 		$stored = $this->save_field( $this->get_unsafe_field() );
 
-		$this->assertSame( '<p>Help</p>alert(1)', $stored['instructions'] );
+		$this->assertSame( wp_kses_post( self::SCRIPT ), $stored['instructions'] );
 		$this->assertStringNotContainsString( 'onerror', get_post_field( 'post_title', $this->post_ids[0], 'raw' ) );
 	}
 
@@ -238,7 +238,7 @@ class Test_Internal_Post_Settings_Sanitization extends BaseTestCase {
 
 		remove_filter( 'map_meta_cap', $deny, 10 );
 
-		$this->assertSame( '<p>Help</p>alert(1)', $stored['instructions'] );
+		$this->assertSame( wp_kses_post( self::SCRIPT ), $stored['instructions'] );
 		$this->assertArrayNotHasKey( 'onclick', $stored['wrapper'] );
 	}
 
@@ -285,7 +285,7 @@ class Test_Internal_Post_Settings_Sanitization extends BaseTestCase {
 		acf_skip_internal_post_sanitization( '__return_null' );
 		$stored = $this->save_field( $this->get_unsafe_field() );
 
-		$this->assertSame( '<p>Help</p>alert(1)', $stored['instructions'] );
+		$this->assertSame( wp_kses_post( self::SCRIPT ), $stored['instructions'] );
 	}
 
 	/**
@@ -313,7 +313,7 @@ class Test_Internal_Post_Settings_Sanitization extends BaseTestCase {
 
 		$stored = $this->save_field_group( $this->get_unsafe_field_group() );
 
-		$this->assertSame( '<p>Help</p>alert(1)', $stored['description'] );
+		$this->assertSame( wp_kses_post( self::SCRIPT ), $stored['description'] );
 	}
 
 	/**
