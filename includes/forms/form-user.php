@@ -428,7 +428,7 @@ if ( ! class_exists( 'ACF_Form_User' ) ) :
 
 				// Filter the value the same way acf_save_post() does.
 				if ( ! acf_allow_unfiltered_html() ) {
-					$value = wp_kses_post_deep( $value );
+					$value = acf_kses_post_deep( $value );
 				}
 
 				return $value;

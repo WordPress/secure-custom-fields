@@ -42,6 +42,7 @@
 		<properties>
 			<property name="customSanitizingFunctions" type="array">
 				<element value="acf_sanitize_request_args" />
+				<element value="acf_kses_post_deep" />
 			</property>
 		</properties>
 	</rule>

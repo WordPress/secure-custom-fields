@@ -424,7 +424,7 @@ function _acf_maybe_kses_internal_post_settings( $settings ) {
  */
 function _acf_kses_post_deep_with_keys( $data ) {
 	if ( is_string( $data ) ) {
-		return preg_match( '~<[a-zA-Z/!?]~', $data ) ? wp_kses_post( $data ) : $data;
+		return preg_match( '~<[a-zA-Z/!?]~', $data ) ? wp_kses_post( acf_normalize_kses_ampersands( $data ) ) : $data;
 	}
 
 	if ( ! is_array( $data ) ) {
