@@ -52,7 +52,7 @@ This plugin builds upon and is a fork of the previous work done by the contribut
 
 == Changelog ==
 = 6.9.13 =
-*Release Date TBD*
+*Release Date 22nd December 2026*
 
 *Security*
 
@@ -67,6 +67,7 @@ This plugin builds upon and is a fork of the previous work done by the contribut
 
 - Tabs in version 3 blocks open with the first tab selected, instead of showing the fields of every tab.
 - Site Health counts the field groups registered with PHP. Before, it always showed 0.
+- An HTML tag left open in a field's instructions no longer breaks the fields after it. Before, the tabs of a Flexible Content layout could split into separate groups, and collapsing a layout could fail.
 - On WordPress 7.2, field values, field instructions and block data keep their ampersands. Before, a URL like `?page=x&section=y` became `?page=x§ion=y` when it was saved by a user who can't save unfiltered HTML.
 - On WordPress 6.9 and later, the field and field group abilities no longer log PHP warnings about settings without a type. The field group abilities now also reject field settings of the wrong type, as the field abilities already do.
 - Renaming a Flexible Content layout again no longer turns characters like `&` in its name into `&amp;`.
@@ -671,6 +672,9 @@ Revert from 6.5.2.
 * Security - SCF defined Post Type and Taxonomy metabox callbacks no longer have access to $_POST data. (Thanks to the Automattic Security Team for the disclosure)
 
 == Upgrade Notice ==
+
+= 6.9.13 =
+Security: Schema.org JSON-LD output leaves out media and posts the visitor can't read, and Taxonomy fields only update the terms of comments and users in taxonomies not shared with other object types.
 
 = 6.9.12.1 =
 Security: hardens the WYSIWYG field's editor.

@@ -390,6 +390,23 @@ Callback used in preg_replace to modify ACF Block comment.
 * @param   array $matches The preg matches.
 * @return string
 
+## `acf_pre_kses_normalize_block_data()`
+
+Encodes bare ampersands in SCF block data before kses filters block attributes.
+
+* Runs before core's wp_pre_kses_block_attributes(), as WordPress 7.2's kses saves "&section=" as "&sect;ion=".
+* @since 6.9.13
+* @param string $content Content to be run through kses.
+* @return string
+
+## `acf_pre_kses_normalize_block_data_callback()`
+
+Callback used in preg_replace to encode bare ampersands in an SCF block comment's data.
+
+* @since 6.9.13
+* @param array $matches The preg matches.
+* @return string
+
 ## `acf_get_block_id()`
 
 Return or generate a block ID.

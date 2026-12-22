@@ -250,6 +250,18 @@ acf_bindings_flatten_value() outputs nothing for the nested arrays they'd produc
 * @param string         $context Where the value is output. Either 'shortcode' or 'bindings'.
 * @return boolean
 
+## `scf_bindings_links_unreadable_post()`
+
+Checks whether a Link or Page Link field links to a post the current user can't read.
+
+* The [acf] shortcode and ACF block bindings output nothing for such a field. Its formatted value
+only leaves those posts out inside ACF Blocks, and a post ID stored by the Link field's old format
+expands to the post's title.
+* @since SCF 6.9.13
+* @param array|false    $field   The field array.
+* @param integer|string $post_id The ACF post ID the value is loaded from.
+* @return boolean
+
 ## `acf_bindings_reduce_user_value()`
 
 Reduces a formatted User field value to user IDs.
