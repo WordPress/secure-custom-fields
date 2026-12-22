@@ -348,6 +348,17 @@ class Test_ACF_Helper_Functions extends BaseTestCase {
 	}
 
 	/**
+	 * Test acf_request_arg removes the slashes WordPress adds to request input.
+	 */
+	public function test_acf_request_arg_unslashes_request_value(): void {
+		$_REQUEST = array( 'name' => addslashes( "O'Brien" ) );
+
+		$result = acf_request_arg( 'name' );
+
+		$this->assertEquals( "O'Brien", $result );
+	}
+
+	/**
 	 * Test acf_request_arg returns null as default.
 	 */
 	public function test_acf_request_arg_null_default(): void {
