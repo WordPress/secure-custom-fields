@@ -1849,4 +1849,13 @@ class Test_ACF_Field_Functions extends BaseTestCase {
 
 		wp_delete_post( $post_id, true );
 	}
+
+	/**
+	 * An unclosed tag in the instructions must not wrap the fields that follow.
+	 */
+	public function test_acf_render_field_instructions_closes_open_tags() {
+		$this->expectOutputString( '<p class="description">Wrap text in <b> to accent it.</b></p>' );
+
+		acf_render_field_instructions( array( 'instructions' => 'Wrap text in <b> to accent it.' ) );
+	}
 }
