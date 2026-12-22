@@ -110,7 +110,13 @@
 
 		// try k2
 		if ( k2 ) {
-			string = string[ k2 ] || '';
+			// only read own keys, so an unknown k1 can't expose String.prototype methods
+			string =
+				string &&
+				typeof string === 'object' &&
+				Object.prototype.hasOwnProperty.call( string, k2 )
+					? string[ k2 ] || ''
+					: '';
 		}
 
 		// return

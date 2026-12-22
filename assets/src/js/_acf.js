@@ -33,7 +33,8 @@
 	 */
 
 	acf.get = function ( name ) {
-		return this.data[ name ] || null;
+		var value = this.data[ name ];
+		return value === undefined ? null : value;
 	};
 
 	/**
@@ -766,7 +767,7 @@
 	};
 
 	acf.isObject = function ( a ) {
-		return typeof a === 'object';
+		return a !== null && typeof a === 'object';
 	};
 
 	/**
