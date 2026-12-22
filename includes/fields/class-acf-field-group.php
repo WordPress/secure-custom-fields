@@ -391,7 +391,7 @@ if ( ! class_exists( 'acf_field__group' ) ) :
 			);
 
 			?>
-			<div class="acf-field acf-field-setting-sub_fields" data-setting="group" data-name="sub_fields">
+			<div class="acf-field acf-field-setting-sub_fields" scf-field data-setting="group" data-name="sub_fields">
 				<div class="acf-label">
 					<label><?php esc_html_e( 'Sub Fields', 'secure-custom-fields' ); ?></label>
 				</div>

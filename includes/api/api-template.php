@@ -1107,6 +1107,11 @@ function acf_shortcode( $atts ) {
 		$field_not_allowed = true;
 	}
 
+	// Formatting would expand a linked post the visitor can't read.
+	if ( ! $field_not_allowed && $atts['format_value'] && scf_bindings_links_unreadable_post( $unformatted_field, $post_id ) ) {
+		return;
+	}
+
 	if ( $field_not_allowed ) {
 		if ( is_preview() || current_user_can( $display_errors_to_user ) ) {
 			return apply_filters( 'acf/shortcode/field_not_allowed_message', '[' . esc_html__( 'The requested ACF field is not available through Block Bindings or the ACF Shortcode. Enable "Allow Access to Value in Editor UI" for this field or set allow_in_bindings to true in the field definition.', 'secure-custom-fields' ) . ']' );
@@ -1299,6 +1304,23 @@ function acf_bindings_should_reduce_user_data( $field, $post_id, $context ) {
 	 * @param string         $context Where the value is output. Either 'shortcode' or 'bindings'.
 	 */
 	return ! apply_filters( 'acf/bindings/allow_user_data', false, $field, $post_id, $context );
+}
+
+/**
+ * Checks whether a Link or Page Link field links to a post the current user can't read.
+ *
+ * The [acf] shortcode and ACF block bindings output nothing for such a field. Its formatted value
+ * only leaves those posts out inside ACF Blocks, and a post ID stored by the Link field's old format
+ * expands to the post's title.
+ *
+ * @since SCF 6.9.13
+ *
+ * @param array|false    $field   The field array.
+ * @param integer|string $post_id The ACF post ID the value is loaded from.
+ * @return boolean
+ */
+function scf_bindings_links_unreadable_post( $field, $post_id ) {
+	return is_array( $field ) && in_array( $field['type'] ?? '', array( 'link', 'page_link' ), true ) && scf_links_unreadable_post( acf_get_value( $post_id, $field ), $field );
 }
 
 /**

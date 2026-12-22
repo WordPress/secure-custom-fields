@@ -941,7 +941,7 @@ if ( ! class_exists( 'acf_field_relationship' ) ) :
 		 * @return mixed
 		 */
 		public function format_value_for_jsonld( $value, $post_id, $field ) {
-			$value = acf_format_numerics( $value );
+			$value = scf_remove_unreadable_jsonld_post_ids( acf_format_numerics( $value ), $field );
 
 			if ( ! $value ) {
 				return $value;

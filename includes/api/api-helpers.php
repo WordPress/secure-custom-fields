@@ -2629,6 +2629,58 @@ function acf_remove_unreadable_formatted_post_ids( $value, $post_id, $field ) {
 	return acf_is_sequential_array( $value ) ? array_values( $value ) : $value;
 }
 
+/**
+ * Removes posts the current user can't read from a relational field's value before it's output as JSON-LD.
+ *
+ * JSON-LD is printed on public pages, so unlike `acf_remove_unreadable_formatted_post_ids()` this always
+ * applies, like the REST API's checks. Values that aren't post IDs, such as Page Link URLs, are kept.
+ *
+ * @since SCF 6.9.13
+ *
+ * @param mixed $value The value: an ID, or an array of IDs (and Page Link URLs).
+ * @param array $field The field array.
+ * @return mixed The value without posts that can't be read, or null if a single post can't be read.
+ */
+function scf_remove_unreadable_jsonld_post_ids( $value, $field ) {
+	$is_readable = function ( $id ) use ( $field ) {
+		return ! is_numeric( $id ) || acf_current_user_can_read_post( (int) $id, $field );
+	};
+
+	if ( ! is_array( $value ) ) {
+		return $is_readable( $value ) ? $value : null;
+	}
+
+	return array_values( array_filter( $value, $is_readable ) );
+}
+
+/**
+ * Checks whether a Link or Page Link field's stored value links to a post the current user can't read.
+ *
+ * Only post IDs link to posts: the post ID a Link field stored in its old format, and Page Link post IDs.
+ * Links typed in with a URL and Page Link archive URLs don't, and IDs of posts that no longer exist are
+ * skipped, as they format to nothing.
+ *
+ * @since SCF 6.9.13
+ *
+ * @param mixed $value The stored value.
+ * @param array $field The field array.
+ * @return boolean
+ */
+function scf_links_unreadable_post( $value, $field ) {
+	$type = $field['type'] ?? '';
+	if ( ! in_array( $type, array( 'link', 'page_link' ), true ) ) {
+		return false;
+	}
+
+	foreach ( 'link' === $type ? array( $value ) : acf_get_array( $value ) as $id ) {
+		if ( is_numeric( $id ) && get_post( (int) $id ) && ! acf_current_user_can_read_post( (int) $id, $field ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
 function acf_order_by_search( $array, $search ) {
 
 	// vars

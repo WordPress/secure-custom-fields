@@ -102,6 +102,34 @@ class Test_Blocks_Bindings extends BaseTestCase {
 						'return_format'     => 'object',
 					),
 					array(
+						'key'               => 'field_bindings_link',
+						'name'              => 'bindings_link',
+						'label'             => 'Link',
+						'type'              => 'link',
+						'allow_in_bindings' => true,
+						'return_format'     => 'array',
+					),
+					array(
+						'key'               => 'field_bindings_page_link',
+						'name'              => 'bindings_page_link',
+						'label'             => 'Page Link',
+						'type'              => 'page_link',
+						'allow_in_bindings' => true,
+						'post_type'         => array(),
+						'allow_archives'    => 1,
+						'multiple'          => 0,
+					),
+					array(
+						'key'               => 'field_bindings_page_links',
+						'name'              => 'bindings_page_links',
+						'label'             => 'Page Links',
+						'type'              => 'page_link',
+						'allow_in_bindings' => true,
+						'post_type'         => array(),
+						'allow_archives'    => 1,
+						'multiple'          => 1,
+					),
+					array(
 						'key'   => 'field_bindings_no_flag',
 						'name'  => 'bindings_no_flag',
 						'label' => 'Text Without Flag',
@@ -177,7 +205,7 @@ class Test_Blocks_Bindings extends BaseTestCase {
 		}
 
 		acf_remove_local_field_group( 'group_blocks_bindings' );
-		foreach ( array( 'field_bindings_text', 'field_bindings_select', 'field_bindings_private', 'field_bindings_relationship', 'field_bindings_no_flag', 'field_bindings_group', 'field_bindings_group_inner', 'field_bindings_flex', 'field_bindings_flex_text' ) as $key ) {
+		foreach ( array( 'field_bindings_text', 'field_bindings_select', 'field_bindings_private', 'field_bindings_relationship', 'field_bindings_link', 'field_bindings_page_link', 'field_bindings_page_links', 'field_bindings_no_flag', 'field_bindings_group', 'field_bindings_group_inner', 'field_bindings_flex', 'field_bindings_flex_text' ) as $key ) {
 			acf_remove_local_field( $key );
 		}
 
@@ -194,11 +222,11 @@ class Test_Blocks_Bindings extends BaseTestCase {
 	 * format values with so their filters exist.
 	 */
 	private function ensure_field_type_filters() {
-		if ( has_filter( 'acf/format_value/type=select' ) && has_filter( 'acf/format_value/type=relationship' ) && has_filter( 'acf/load_value/type=flexible_content' ) ) {
+		if ( has_filter( 'acf/format_value/type=select' ) && has_filter( 'acf/format_value/type=relationship' ) && has_filter( 'acf/load_value/type=flexible_content' ) && has_filter( 'acf/format_value/type=page_link' ) ) {
 			return;
 		}
 
-		foreach ( array( 'select', 'group', 'relationship', 'flexible_content' ) as $type ) {
+		foreach ( array( 'select', 'group', 'relationship', 'flexible_content', 'link', 'page_link' ) as $type ) {
 			$instance = acf_get_field_type( $type );
 			if ( $instance instanceof acf_field ) {
 				acf_register_field_type( get_class( $instance ) );
@@ -591,6 +619,141 @@ class Test_Blocks_Bindings extends BaseTestCase {
 		$this->assertSame(
 			'Enabled row',
 			$bindings->get_value( array( 'key' => 'bindings_flex_1_text' ), $block, 'content' )
+		);
+	}
+
+	/**
+	 * Link and Page Link fields that link to a post the visitor can't read output nothing.
+	 */
+	public function test_get_value_hides_links_to_unreadable_posts() {
+		$private = wp_insert_post(
+			array(
+				'post_title'  => 'Private target',
+				'post_status' => 'private',
+			)
+		);
+		$draft   = wp_insert_post(
+			array(
+				'post_title'  => 'Draft target',
+				'post_status' => 'draft',
+			)
+		);
+		$this->load_page_link_posts_without_query();
+		wp_set_current_user( 0 );
+
+		$bindings = $this->register_source();
+		$block    = $this->get_block_instance();
+
+		$targets = array(
+			'bindings_link'      => $private,
+			'bindings_page_link' => $draft,
+		);
+		foreach ( $targets as $name => $target ) {
+			// A Link field stored a bare post ID in its old format.
+			update_post_meta( $this->post_id, $name, (string) $target );
+			update_post_meta( $this->post_id, "_{$name}", "field_{$name}" );
+
+			foreach ( array( 'content', 'url', 'title' ) as $attribute ) {
+				acf_get_store( 'values' )->reset();
+				$this->assertSame( '', $bindings->get_value( array( 'key' => $name ), $block, $attribute ), "{$name} {$attribute}" );
+			}
+		}
+	}
+
+	/**
+	 * Links to posts the visitor can read, typed-in links and archive URLs keep their output.
+	 */
+	public function test_get_value_keeps_readable_links() {
+		$public = wp_insert_post(
+			array(
+				'post_title'  => 'Public target',
+				'post_status' => 'publish',
+			)
+		);
+		$this->load_page_link_posts_without_query();
+		wp_set_current_user( 0 );
+
+		$bindings = $this->register_source();
+		$block    = $this->get_block_instance();
+
+		update_post_meta( $this->post_id, 'bindings_link', (string) $public );
+		update_post_meta( $this->post_id, '_bindings_link', 'field_bindings_link' );
+		$this->assertSame( 'Public target', $bindings->get_value( array( 'key' => 'bindings_link' ), $block, 'title' ) );
+		acf_get_store( 'values' )->reset();
+		$this->assertSame( get_permalink( $public ), $bindings->get_value( array( 'key' => 'bindings_link' ), $block, 'url' ) );
+
+		// A title that looks like a post ID isn't one.
+		update_field(
+			'bindings_link',
+			array(
+				'title'  => (string) $public,
+				'url'    => 'https://example.com/',
+				'target' => '',
+			),
+			$this->post_id
+		);
+		acf_get_store( 'values' )->reset();
+		$this->assertSame( 'https://example.com/', $bindings->get_value( array( 'key' => 'bindings_link' ), $block, 'url' ) );
+
+		update_post_meta( $this->post_id, 'bindings_page_link', (string) $public );
+		update_post_meta( $this->post_id, '_bindings_page_link', 'field_bindings_page_link' );
+		acf_get_store( 'values' )->reset();
+		$this->assertSame( get_permalink( $public ), $bindings->get_value( array( 'key' => 'bindings_page_link' ), $block, 'url' ) );
+
+		update_post_meta( $this->post_id, 'bindings_page_link', 'https://example.org/archive/' );
+		acf_get_store( 'values' )->reset();
+		$this->assertSame( 'https://example.org/archive/', $bindings->get_value( array( 'key' => 'bindings_page_link' ), $block, 'url' ) );
+	}
+
+	/**
+	 * A multiple Page Link outputs nothing when any of its posts can't be read, and its links otherwise.
+	 * IDs of posts that no longer exist are skipped, as before.
+	 */
+	public function test_get_value_checks_every_post_of_a_multiple_page_link() {
+		$public  = wp_insert_post(
+			array(
+				'post_title'  => 'Public target',
+				'post_status' => 'publish',
+			)
+		);
+		$private = wp_insert_post(
+			array(
+				'post_title'  => 'Private target',
+				'post_status' => 'private',
+			)
+		);
+		$deleted = wp_insert_post( array( 'post_title' => 'Deleted target' ) );
+		wp_delete_post( $deleted, true );
+		$this->load_page_link_posts_without_query();
+		wp_set_current_user( 0 );
+
+		$bindings = $this->register_source();
+		$block    = $this->get_block_instance();
+		$archive  = 'https://example.org/archive/';
+		update_post_meta( $this->post_id, '_bindings_page_links', 'field_bindings_page_links' );
+
+		update_post_meta( $this->post_id, 'bindings_page_links', array( $archive, (string) $public, (string) $private ) );
+		$this->assertSame( '', $bindings->get_value( array( 'key' => 'bindings_page_links' ), $block, 'content' ) );
+
+		update_post_meta( $this->post_id, 'bindings_page_links', array( $archive, (string) $public, (string) $deleted ) );
+		acf_get_store( 'values' )->reset();
+		$this->assertSame( wp_json_encode( array( $archive, get_permalink( $public ) ) ), $bindings->get_value( array( 'key' => 'bindings_page_links' ), $block, 'content' ) );
+	}
+
+	/**
+	 * Loads the posts a Page Link field asks for directly. Its own query needs a database,
+	 * which WorDBless does not provide.
+	 */
+	private function load_page_link_posts_without_query() {
+		add_filter(
+			'posts_pre_query',
+			static function ( $posts, $query ) {
+				$ids = $query->get( 'post__in' );
+
+				return $ids ? array_values( array_filter( array_map( 'get_post', $ids ) ) ) : $posts;
+			},
+			10,
+			2
 		);
 	}
 

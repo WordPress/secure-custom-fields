@@ -23,8 +23,8 @@
 	 */
 
 	acf.findFields = function ( args ) {
-		// vars
-		var selector = '.acf-field';
+		// Only wrappers SCF rendered have scf-field. kses strips it from posts and values.
+		var selector = '.acf-field[scf-field]';
 		var $fields = false;
 
 		// args
@@ -149,6 +149,8 @@
 			$field = acf.findField( $field );
 		}
 
+		$field = $field.filter( '[scf-field]' );
+
 		// instantiate
 		var field = $field.data( 'acf' );
 		if ( ! field ) {
@@ -174,7 +176,7 @@
 	acf.getFields = function ( $fields ) {
 		// allow jQuery
 		if ( $fields instanceof jQuery ) {
-			// find fields
+			$fields = $fields.filter( '[scf-field]' );
 		} else {
 			$fields = acf.findFields( $fields );
 		}

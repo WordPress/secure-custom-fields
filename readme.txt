@@ -51,6 +51,26 @@ This plugin builds upon and is a fork of the previous work done by the contribut
 
 
 == Changelog ==
+= 6.9.13 =
+*Release Date TBD*
+
+*Security*
+
+- Schema.org JSON-LD output leaves out media and posts the visitor can't read in Image, File, Gallery, Link, Post Object, Relationship and Page Link fields. In REST API responses, Page Link fields, and Link fields that still hold a post ID from their old format, return only post IDs when the user can't read a linked post. The `[acf]` shortcode and block bindings output nothing for those fields in that case.
+- Saving a post with many block comments that never close no longer takes seconds. Before, a very long one could also be saved with empty content.
+- Taxonomy fields with Save Terms on only assign terms to a comment or user when the taxonomy isn't registered for any other object type. Posts, comments and users can have the same ID, so a front-end form for a comment could change the terms of the post with that ID. If a taxonomy is shared, for example by posts and users, the field still saves its value, but the terms assigned to comments and users are no longer updated, so lists of users by term can become outdated. Register a separate taxonomy for them instead.
+- Taxonomy fields with Load Terms on only read the assigned terms of objects that Save Terms can assign them to. Other objects, such as terms, options pages and blocks, load the field's stored value.
+- Hardened how field scripts find fields.
+- Hardened renaming Flexible Content layouts.
+
+*Fixes*
+
+- Tabs in version 3 blocks open with the first tab selected, instead of showing the fields of every tab.
+- Site Health counts the field groups registered with PHP. Before, it always showed 0.
+- On WordPress 7.2, field values, field instructions and block data keep their ampersands. Before, a URL like `?page=x&section=y` became `?page=x§ion=y` when it was saved by a user who can't save unfiltered HTML.
+- On WordPress 6.9 and later, the field and field group abilities no longer log PHP warnings about settings without a type. The field group abilities now also reject field settings of the wrong type, as the field abilities already do.
+- Renaming a Flexible Content layout again no longer turns characters like `&` in its name into `&amp;`.
+
 = 6.9.12.1 =
 *Release Date 18th December 2026*
 

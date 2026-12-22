@@ -275,6 +275,7 @@ if ( ! class_exists( 'acf_field_taxonomy' ) ) :
 		 *
 		 * @type    filter
 		 * @since   ACF 3.6
+		 * @since   SCF 6.9.13 Terms are only loaded for objects that keep terms of the taxonomy. Others load the stored value.
 		 * @date    23/01/13
 		 *
 		 * @param   $value - the value found in the database
@@ -288,17 +289,12 @@ if ( ! class_exists( 'acf_field_taxonomy' ) ) :
 			// get valid terms
 			$value = acf_get_valid_terms( $value, $field['taxonomy'] );
 
+			$decoded = acf_decode_post_id( $post_id );
+			$type    = $decoded['type'];
+			$id      = $decoded['id'];
+
 			// load_terms
-			if ( $field['load_terms'] ) {
-
-				// Decode $post_id for $type and $id.
-				$decoded = acf_decode_post_id( $post_id );
-				$type    = $decoded['type'];
-				$id      = $decoded['id'];
-
-				if ( $type === 'block' ) {
-					// Get parent block...
-				}
+			if ( $field['load_terms'] && $this->object_uses_taxonomy( $type, $id, $field['taxonomy'] ) ) {
 
 				// get terms
 				$term_ids = wp_get_object_terms(
@@ -452,9 +448,12 @@ if ( ! class_exists( 'acf_field_taxonomy' ) ) :
 		 * Checks whether an object keeps terms of a taxonomy.
 		 *
 		 * Posts keep terms in any taxonomy. Other objects share the term relationships table with posts,
-		 * so they only keep terms in taxonomies registered for their object type.
+		 * so they only keep terms in taxonomies registered for their object type. For users and comments,
+		 * that must be the taxonomy's only object type, since the terms would also belong to any other
+		 * object with the same ID.
 		 *
 		 * @since SCF 6.9.9
+		 * @since SCF 6.9.13 Users and comments only keep terms in taxonomies registered for no other object type.
 		 *
 		 * @param string         $type     The object type, as returned by acf_decode_post_id().
 		 * @param integer|string $id       The object ID.
@@ -467,7 +466,8 @@ if ( ! class_exists( 'acf_field_taxonomy' ) ) :
 					return true;
 				case 'user':
 				case 'comment':
-					return is_object_in_taxonomy( $type, $taxonomy );
+					return is_object_in_taxonomy( $type, $taxonomy )
+						&& ! array_diff( get_taxonomy( $taxonomy )->object_type, array( $type ) );
 				case 'woo_order':
 					$order = function_exists( 'wc_get_order' ) ? wc_get_order( $id ) : false;
 					return $order && is_object_in_taxonomy( $order->get_type(), $taxonomy );

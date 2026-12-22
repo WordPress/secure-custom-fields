@@ -308,6 +308,11 @@ if ( ! class_exists( 'acf_field_link' ) ) :
 				return null;
 			}
 
+			// Only expand a legacy post ID the visitor can read, as in render_field().
+			if ( is_numeric( $value ) && ! acf_current_user_can_read_post( (int) $value, $field ) ) {
+				return null;
+			}
+
 			// Get link data.
 			$link = $this->get_link( $value );
 

@@ -38,6 +38,8 @@ class Test_ACF_Field_Taxonomy_Save_Terms extends BaseTestCase {
 		register_taxonomy( 'scf_user_tax', 'user' );
 		register_taxonomy( 'scf_comment_tax', 'comment' );
 		register_taxonomy( 'scf_order_tax', 'shop_order' );
+		register_taxonomy( 'scf_shared_tax', array( 'post', 'comment', 'user' ) );
+		register_taxonomy( 'scf_comment_user_tax', array( 'comment', 'user' ) );
 		register_taxonomy(
 			'scf_admin_tax',
 			'post',
@@ -56,7 +58,7 @@ class Test_ACF_Field_Taxonomy_Save_Terms extends BaseTestCase {
 	 */
 	public function tear_down() {
 		remove_action( 'set_object_terms', array( $this, 'record_write' ), 10 );
-		foreach ( array( 'scf_post_tax', 'scf_user_tax', 'scf_comment_tax', 'scf_order_tax', 'scf_admin_tax' ) as $taxonomy ) {
+		foreach ( array( 'scf_post_tax', 'scf_user_tax', 'scf_comment_tax', 'scf_order_tax', 'scf_admin_tax', 'scf_shared_tax', 'scf_comment_user_tax' ) as $taxonomy ) {
 			unregister_taxonomy( $taxonomy );
 		}
 		wp_set_current_user( 0 );
@@ -74,7 +76,7 @@ class Test_ACF_Field_Taxonomy_Save_Terms extends BaseTestCase {
 	 * @param string  $taxonomy  The taxonomy.
 	 */
 	public function record_write( $object_id, $terms, $tt_ids, $taxonomy ) {
-		if ( in_array( $taxonomy, array( 'scf_post_tax', 'scf_user_tax', 'scf_comment_tax', 'scf_order_tax', 'scf_admin_tax' ), true ) ) {
+		if ( in_array( $taxonomy, array( 'scf_post_tax', 'scf_user_tax', 'scf_comment_tax', 'scf_order_tax', 'scf_admin_tax', 'scf_shared_tax', 'scf_comment_user_tax' ), true ) ) {
 			$this->writes[] = array( (int) $object_id, $taxonomy );
 		}
 	}
@@ -273,5 +275,91 @@ class Test_ACF_Field_Taxonomy_Save_Terms extends BaseTestCase {
 		$this->save_submitted_terms( 'scf_admin_tax', $post_id );
 
 		$this->assertSame( array( array( $post_id, 'scf_admin_tax' ) ), $this->writes );
+	}
+
+	/**
+	 * A front-end form for a comment doesn't write a taxonomy shared with posts to the post with the same ID.
+	 */
+	public function test_front_end_comment_form_does_not_write_shared_taxonomy_terms_to_a_post() {
+		$post_id             = wp_insert_post( array( 'post_title' => 'Target' ) );
+		$GLOBALS['acf_form'] = array( 'post_id' => "comment_{$post_id}" ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulates a front-end form submission.
+
+		$this->save_submitted_terms( 'scf_shared_tax', "comment_{$post_id}" );
+
+		$this->assertSame( array(), $this->writes );
+	}
+
+	/**
+	 * A front-end form for a user doesn't write a taxonomy shared with posts to the post with the same ID.
+	 */
+	public function test_front_end_user_form_does_not_write_shared_taxonomy_terms_to_a_post() {
+		$post_id             = wp_insert_post( array( 'post_title' => 'Target' ) );
+		$GLOBALS['acf_form'] = array( 'post_id' => "user_{$post_id}" ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulates a front-end form submission.
+
+		$this->save_submitted_terms( 'scf_shared_tax', "user_{$post_id}" );
+
+		$this->assertSame( array(), $this->writes );
+	}
+
+	/**
+	 * A taxonomy shared with posts still saves terms for posts.
+	 */
+	public function test_shared_taxonomy_still_saves_terms_for_posts() {
+		$post_id = wp_insert_post( array( 'post_title' => 'Target' ) );
+
+		$this->save_terms( 'scf_shared_tax', $post_id );
+
+		$this->assertSame( array( array( $post_id, 'scf_shared_tax' ) ), $this->writes );
+	}
+
+	/**
+	 * Comments and users don't write terms in a taxonomy they share, since they can have the same ID.
+	 */
+	public function test_taxonomy_shared_by_comments_and_users_does_not_save_terms() {
+		$this->save_terms( 'scf_comment_user_tax', 'comment_7' );
+		$this->save_terms( 'scf_comment_user_tax', 'user_7' );
+
+		$this->assertSame( array(), $this->writes );
+	}
+
+	/**
+	 * Fields that load terms only read them for objects that keep terms of the taxonomy.
+	 *
+	 * @dataProvider data_load_terms
+	 *
+	 * @param string $taxonomy The field's taxonomy.
+	 * @param string $post_id  The ACF post ID being loaded.
+	 * @param array  $expected The expected value.
+	 */
+	public function test_load_terms_only_reads_terms_the_object_keeps( $taxonomy, $post_id, $expected ) {
+		$field               = $this->get_field( $taxonomy );
+		$field['load_terms'] = 1;
+		$field['field_type'] = 'checkbox';
+		$related_terms       = function () {
+			return array( 9 );
+		};
+
+		add_filter( 'wp_get_object_terms', $related_terms );
+		$value = $this->field_type->load_value( array( '3' ), $post_id, $field );
+		remove_filter( 'wp_get_object_terms', $related_terms );
+
+		$this->assertSame( $expected, $value );
+	}
+
+	/**
+	 * Data for test_load_terms_only_reads_terms_the_object_keeps(). The stored value is 3 and the related term is 9.
+	 *
+	 * @return array
+	 */
+	public function data_load_terms() {
+		return array(
+			'post'                            => array( 'scf_shared_tax', 7, array( 9 ) ),
+			'comment, own taxonomy'           => array( 'scf_comment_tax', 'comment_7', array( 9 ) ),
+			'user, own taxonomy'              => array( 'scf_user_tax', 'user_7', array( 9 ) ),
+			'comment, shared with posts'      => array( 'scf_shared_tax', 'comment_7', array( 3 ) ),
+			'user, shared with posts'         => array( 'scf_shared_tax', 'user_7', array( 3 ) ),
+			'comment, shared with users only' => array( 'scf_comment_user_tax', 'comment_7', array( 3 ) ),
+			'term'                            => array( 'scf_post_tax', 'term_7', array( 3 ) ),
+		);
 	}
 }

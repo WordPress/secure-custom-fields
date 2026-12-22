@@ -217,11 +217,12 @@ function scf_rest_sanitize_user_data( $formatted_value, $raw_value, $field ) {
  * caller's read permission for the referenced resource.
  *
  * @since SCF 6.9.6
+ * @since SCF 6.9.13 Added Link fields, which expand a legacy post ID, and Page Link fields.
  *
  * @return string[]
  */
 function acf_rest_reducible_reference_leaf_types() {
-	return array( 'relationship', 'post_object', 'image', 'gallery', 'file', 'icon_picker' );
+	return array( 'relationship', 'post_object', 'image', 'gallery', 'file', 'icon_picker', 'link', 'page_link' );
 }
 
 /**
@@ -275,7 +276,7 @@ function acf_rest_sanitize_reference_sub_fields( $formatted_value, $raw_value, $
 
 /**
  * Reduces reference field data (Relationship, Post Object, Image, Gallery,
- * File) to light-format IDs when the current user cannot read one or more of
+ * File, Link, Page Link) to light-format IDs when the current user cannot read one or more of
  * the referenced resources.
  *
  * Recurses into Group, Clone, Repeater, and Flexible Content containers so
@@ -295,6 +296,11 @@ function acf_rest_sanitize_reference_data( $formatted_value, $raw_value, $field 
 
 	if ( 'icon_picker' === $field['type'] ) {
 		return acf_rest_reduce_icon_picker_reference( $formatted_value, $raw_value, $field );
+	}
+
+	if ( in_array( $field['type'], array( 'link', 'page_link' ), true ) ) {
+		// Any post the user can't read reduces the value to the IDs and URLs `acf_format=light` returns.
+		return scf_links_unreadable_post( $raw_value, $field ) ? acf_format_numerics( $raw_value ) : $formatted_value;
 	}
 
 	if ( in_array( $field['type'], acf_rest_reducible_reference_leaf_types(), true ) ) {
@@ -647,7 +653,7 @@ acf_add_filter_variations( 'acf/rest/format_value_for_rest', array( 'type', 'nam
 
 /**
  * Reduces reference-field REST responses (Relationship, Post Object, Image,
- * Gallery, File) to light-format IDs when the current caller cannot read one
+ * Gallery, File, Link, Page Link) to light-format IDs when the current caller cannot read one
  * or more of the referenced resources. Hooked into
  * `acf/rest/format_value_for_rest` so the sanitizer only runs for field types
  * that can carry reference data (either directly or via containers).
