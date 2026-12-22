@@ -113,4 +113,18 @@ describe( 'Tab Field', () => {
 			);
 		} );
 	} );
+
+	describe( 'tabsManager', () => {
+		it( 'should start tabs on refresh', () => {
+			const manager = global.acf.Model.mock.calls
+				.map( ( [ definition ] ) => definition )
+				.find( ( definition ) => definition?.findTabs );
+			const tabs = { get: () => false, initializeTabs: jest.fn() };
+			manager.getTabs = () => [ tabs ];
+
+			manager[ manager.actions.refresh ]();
+
+			expect( tabs.initializeTabs ).toHaveBeenCalled();
+		} );
+	} );
 } );
