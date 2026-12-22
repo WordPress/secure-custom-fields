@@ -281,7 +281,30 @@ function register_field_group( $field_group ) {
  * @return  boolean
  */
 function acf_remove_local_field_group( $key = '' ) {
+	// Remove the fields registered under the group (and their sub-fields) so they are not left orphaned.
+	scf_remove_local_fields( $key );
+
 	return acf_remove_local_internal_post_type( $key, 'acf-field-group' );
+}
+
+/**
+ * Removes all local fields whose parent matches the given key, including nested sub-fields.
+ *
+ * @since SCF 6.9.13
+ *
+ * @param string $parent_key The parent field group or field key.
+ * @return void
+ */
+function scf_remove_local_fields( $parent_key = '' ) {
+	if ( ! $parent_key ) {
+		return;
+	}
+
+	foreach ( acf_get_local_fields( $parent_key ) as $field ) {
+		// Remove sub-fields first, then the field itself.
+		scf_remove_local_fields( $field['key'] );
+		acf_remove_local_field( $field['key'] );
+	}
 }
 
 /**
