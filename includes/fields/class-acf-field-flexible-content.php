@@ -678,7 +678,7 @@ if ( ! class_exists( 'acf_field_flexible_content' ) ) :
 
 				// If we are dealing with a flexible content field inside a block.
 				if ( ! empty( $args['block'] ) ) {
-					$block_data = json_decode( wp_unslash( $args['block'] ), true );
+					$block_data = json_decode( $args['block'], true );
 
 					if ( JSON_ERROR_NONE === json_last_error() && is_array( $block_data ) && isset( $block_data['name'] ) ) {
 						$registry      = WP_Block_Type_Registry::get_instance();
