@@ -1862,4 +1862,13 @@ class Test_ACF_Field_Functions extends BaseTestCase {
 		$this->assertSame( '', $processor->get_attribute( 'scf-field' ) );
 		$this->assertSame( '<div class="acf-field">x</div>', wp_kses_post( '<div class="acf-field" scf-field="">x</div>' ) );
 	}
+
+	/**
+	 * An unclosed tag in the instructions must not wrap the fields that follow.
+	 */
+	public function test_acf_render_field_instructions_closes_open_tags() {
+		$this->expectOutputString( '<p class="description">Wrap text in <b> to accent it.</b></p>' );
+
+		acf_render_field_instructions( array( 'instructions' => 'Wrap text in <b> to accent it.' ) );
+	}
 }

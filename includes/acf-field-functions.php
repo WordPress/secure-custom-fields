@@ -1019,7 +1019,7 @@ function acf_get_field_label( $field, $context = '' ) {
  */
 function acf_render_field_instructions( $field, $tooltip = false ) {
 	if ( $field['instructions'] ) {
-		$instructions = acf_esc_html( $field['instructions'] );
+		$instructions = force_balance_tags( acf_esc_html( $field['instructions'] ) );
 
 		if ( $tooltip ) {
 			printf( '<div class="acf-tip"><i tabindex="0" class="acf-icon acf-icon-help acf-js-tooltip" title="%s">?</i></div>', esc_attr( $instructions ) ); //phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped earlier in function.
