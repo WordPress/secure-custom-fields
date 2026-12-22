@@ -83,6 +83,24 @@ class Test_Protected_Content_Output extends BaseTestCase {
 						'allow_in_bindings' => false,
 					),
 					array(
+						'key'               => 'field_protected_output_link',
+						'name'              => 'protected_output_link',
+						'label'             => 'Link',
+						'type'              => 'link',
+						'allow_in_bindings' => true,
+						'return_format'     => 'url',
+					),
+					array(
+						'key'               => 'field_protected_output_page_link',
+						'name'              => 'protected_output_page_link',
+						'label'             => 'Page Link',
+						'type'              => 'page_link',
+						'allow_in_bindings' => true,
+						'post_type'         => array(),
+						'allow_archives'    => 1,
+						'multiple'          => 0,
+					),
+					array(
 						'key'               => 'field_protected_output_user',
 						'name'              => 'protected_output_user',
 						'label'             => 'User',
@@ -122,6 +140,8 @@ class Test_Protected_Content_Output extends BaseTestCase {
 		acf_remove_local_field( 'field_protected_output_text' );
 		acf_remove_local_field( 'field_protected_output_user' );
 		acf_remove_local_field( 'field_protected_output_hidden' );
+		acf_remove_local_field( 'field_protected_output_link' );
+		acf_remove_local_field( 'field_protected_output_page_link' );
 		acf_get_store( 'values' )->reset();
 		unset( $GLOBALS['post'] );
 		$GLOBALS['wp_query'] = $GLOBALS['wp_the_query']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
@@ -146,6 +166,84 @@ class Test_Protected_Content_Output extends BaseTestCase {
 		remove_filter( 'post_password_required', '__return_false' );
 
 		$this->assertSame( 'Locked value', $unlocked );
+	}
+
+	/**
+	 * The shortcode outputs nothing for Link and Page Link fields that link to a post the visitor
+	 * can't read, and keeps links to posts they can read.
+	 */
+	public function test_shortcode_hides_links_to_unreadable_posts() {
+		foreach ( array( 'link', 'page_link' ) as $type ) {
+			if ( ! has_filter( "acf/format_value/type={$type}" ) ) {
+				acf_register_field_type( get_class( acf_get_field_type( $type ) ) );
+			}
+		}
+		add_filter(
+			'posts_pre_query',
+			static function ( $posts, $query ) {
+				$ids = $query->get( 'post__in' );
+
+				return $ids ? array_values( array_filter( array_map( 'get_post', $ids ) ) ) : $posts;
+			},
+			10,
+			2
+		);
+		$private = wp_insert_post(
+			array(
+				'post_title'  => 'Private target',
+				'post_status' => 'private',
+			)
+		);
+		$draft   = wp_insert_post(
+			array(
+				'post_title'  => 'Draft target',
+				'post_status' => 'draft',
+			)
+		);
+
+		$GLOBALS['post'] = get_post( $this->public_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$targets         = array(
+			$private         => '',
+			$draft           => '',
+			$this->public_id => get_permalink( $this->public_id ),
+		);
+		foreach ( array( 'protected_output_link', 'protected_output_page_link' ) as $name ) {
+			foreach ( $targets as $target => $expected ) {
+				// A Link field stored a bare post ID in its old format.
+				update_post_meta( $this->public_id, $name, (string) $target );
+				update_post_meta( $this->public_id, "_{$name}", "field_{$name}" );
+				acf_get_store( 'values' )->reset();
+
+				$this->assertSame( $expected, (string) acf_shortcode( array( 'field' => $name ) ), "{$name} {$target}" );
+			}
+		}
+
+		// Unformatted output, which sites allowing unsafe HTML get, is the stored ID, as before.
+		update_post_meta( $this->public_id, 'protected_output_page_link', (string) $private );
+		add_filter( 'acf/shortcode/allow_unsafe_html', '__return_true' );
+		acf_get_store( 'values' )->reset();
+		$unformatted = acf_shortcode(
+			array(
+				'field'        => 'protected_output_page_link',
+				'format_value' => false,
+			)
+		);
+		remove_filter( 'acf/shortcode/allow_unsafe_html', '__return_true' );
+		$this->assertSame( (string) $private, (string) $unformatted );
+
+		// Users who can read the post keep its link.
+		update_post_meta( $this->public_id, 'protected_output_page_link', (string) $private );
+		wp_set_current_user(
+			wp_insert_user(
+				array(
+					'user_login' => uniqid( 'shortcode_editor_', false ),
+					'user_pass'  => 'password',
+					'role'       => 'editor',
+				)
+			)
+		);
+		acf_get_store( 'values' )->reset();
+		$this->assertSame( get_permalink( $private ), (string) acf_shortcode( array( 'field' => 'protected_output_page_link' ) ) );
 	}
 
 	/**

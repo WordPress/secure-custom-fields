@@ -167,7 +167,7 @@ if ( ! class_exists( 'acf_field_repeater' ) ) :
 			);
 			$supports_pagination = ( empty( $field['parent_repeater'] ) && empty( $field['parent_layout'] ) );
 			?>
-			<div class="acf-field acf-field-setting-sub_fields" data-setting="repeater" data-name="sub_fields">
+			<div class="acf-field acf-field-setting-sub_fields" scf-field data-setting="repeater" data-name="sub_fields">
 				<div class="acf-label">
 					<label><?php esc_html_e( 'Sub Fields', 'secure-custom-fields' ); ?></label>
 					<p class="description"></p>

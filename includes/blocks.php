@@ -1925,14 +1925,15 @@ function acf_get_empty_block_form_html( $block_name ) {
  */
 function acf_parse_save_blocks( $text = '' ) {
 
-	// Search text for dynamic blocks and modify attrs.
-	return addslashes(
-		preg_replace_callback(
-			'/<!--\s+wp:(?P<name>[\S]+)\s+(?P<attrs>{[\S\s]+?})\s+(?P<void>\/)?-->/',
-			'acf_parse_save_blocks_callback',
-			stripslashes( $text )
-		)
+	// Search text for dynamic blocks and modify attrs. (*SKIP) ends the search when
+	// the attributes never close, so the rest of the text is scanned only once.
+	$parsed = preg_replace_callback(
+		'/<!--\s+wp:(?P<name>[\S]+)\s+(?P<attrs>{(?:[^}]++|}(?!\s+\/?-->))*+(*SKIP)})\s+(?P<void>\/)?-->/',
+		'acf_parse_save_blocks_callback',
+		stripslashes( $text )
 	);
+
+	return null === $parsed ? $text : addslashes( $parsed );
 }
 
 // Hook into saving process.
@@ -2017,7 +2018,7 @@ function acf_pre_kses_normalize_block_data( $content ) {
 
 	try {
 		$normalized = preg_replace_callback(
-			'/<!--\s+wp:(?P<name>[\S]+)\s+(?P<attrs>{[\S\s]+?})\s+(?P<void>\/)?-->/',
+			'/<!--\s+wp:(?P<name>[\S]+)\s+(?P<attrs>{(?:[^}]++|}(?!\s+\/?-->))*+(*SKIP)})\s+(?P<void>\/)?-->/',
 			'acf_pre_kses_normalize_block_data_callback',
 			$content
 		);

@@ -88,6 +88,11 @@ class Bindings {
 				}
 			}
 
+			// Formatting would expand a linked post the visitor can't read.
+			if ( scf_bindings_links_unreadable_post( $field, $post_id ) ) {
+				return '';
+			}
+
 			$field = get_field_object( $source_attrs['key'], $post_id, true, true, true );
 			$value = $field ? $field['value'] : '';
 

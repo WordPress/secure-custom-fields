@@ -138,7 +138,7 @@ if ( isset( $field['conditional_logic'] ) && is_array( $field['conditional_logic
 
 								if ( apply_filters( 'acf/field_group/enable_field_browser', true ) ) {
 									?>
-									<div class="acf-field acf-field-setting-browse-fields" data-append="type">
+									<div class="acf-field acf-field-setting-browse-fields" scf-field data-append="type">
 										<div class="acf-input">
 											<button class="acf-btn browse-fields">
 												<i class="acf-icon acf-icon-dots-grid"></i>

@@ -879,6 +879,9 @@ function _acf_get_field_wrapper_attributes( $field, $element ) {
 	 */
 	$wrapper = apply_filters( 'acf/field_wrapper_attributes', $wrapper, $field );
 
+	// Field scripts only act on wrappers with this attribute. kses strips it from posts and values.
+	$wrapper['scf-field'] = '';
+
 	// Append conditional logic attributes.
 	if ( ! empty( $field['conditional_logic'] ) ) {
 		$wrapper['data-conditions'] = $field['conditional_logic'];
