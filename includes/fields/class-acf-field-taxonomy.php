@@ -863,9 +863,11 @@ if ( ! class_exists( 'acf_field_taxonomy' ) ) :
 
 			// save?
 			if ( $args['term_name'] ) {
+				// term_exists() and wp_insert_term() expect slashed data.
+				$term_name = wp_slash( $args['term_name'] );
 
 				// exists
-				if ( term_exists( $args['term_name'], $field['taxonomy'], $args['term_parent'] ) ) {
+				if ( term_exists( $term_name, $field['taxonomy'], $args['term_parent'] ) ) {
 					wp_send_json_error(
 						array(
 							/* translators: %s: Taxonomy name */
@@ -881,7 +883,7 @@ if ( ! class_exists( 'acf_field_taxonomy' ) ) :
 				}
 
 				// insert
-				$data = wp_insert_term( $args['term_name'], $field['taxonomy'], $extra );
+				$data = wp_insert_term( $term_name, $field['taxonomy'], $extra );
 
 				// error
 				if ( is_wp_error( $data ) ) {
