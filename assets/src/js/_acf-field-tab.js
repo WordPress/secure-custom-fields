@@ -515,6 +515,7 @@
 		priority: 50,
 
 		actions: {
+			refresh: 'render',
 			prepare: 'render',
 			append: 'render',
 			unload: 'onUnload',
