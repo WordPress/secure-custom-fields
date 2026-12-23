@@ -2,6 +2,34 @@
 
 This file tracks code elements that need documentation.
 
+## Duplicate Hooks
+
+- `acf/prepare_field` (used 7 times)
+- `acf/blocks/top_toolbar_fields` (used 3 times)
+- `acf/input/meta_box_priority` (used 3 times)
+- `acf/pre_load_metadata` (used 3 times)
+- `acf/removed_unsafe_html` (used 3 times)
+- `acf/admin/prevent_escaped_html_notice` (used 2 times)
+- `acf/blocks/default_block_version` (used 2 times)
+- `acf/blocks/wrap_frontend_innerblocks` (used 2 times)
+- `acf/field_group/disable_field_settings_tabs` (used 2 times)
+- `acf/field_group/enable_field_browser` (used 2 times)
+- `acf/fields/allow_append_choices` (used 2 times)
+- `acf/fields/max_appended_choices` (used 2 times)
+- `acf/fields/user/result` (used 2 times)
+- `acf/is_image_field` (used 2 times)
+- `acf/options_page/allowed_field_keys` (used 2 times)
+- `acf/pre_delete_metadata` (used 2 times)
+- `acf/pre_update_metadata` (used 2 times)
+- `acf/prepare_field_for_export` (used 2 times)
+- `acf/prevent_access_to_unknown_fields` (used 2 times)
+- `acf/revisions/skip_legacy_metabox_handling` (used 2 times)
+- `acf/the_field/allow_unsafe_html` (used 2 times)
+- `default_page_template_title` (used 2 times)
+- `acf/add_meta_boxes` (used 2 times)
+- `acf/post_type/basic_settings` (used 2 times)
+- `acf/update_field_group` (used 2 times)
+
 ## Blocks/Bindings.php
 
 ### Hooks
