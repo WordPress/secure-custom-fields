@@ -30,6 +30,7 @@ Each field type has its own documentation and tutorial showing how to implement 
 - [Post Object](post-object) - Relate to other posts
 - [Radio](radio) - Select one choice from options
 - [Range](range) - Select a numeric value with a slider
+- [Relationship](relationship) - Relate to one or more posts
 - [Repeater](repeater) - Create repeatable groups of fields
 - [Select](select) - Choose from dropdown options
 - [Separator](separator) - Add visual breaks between fields
