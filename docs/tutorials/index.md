@@ -4,9 +4,10 @@ Step-by-step guides for working with Secure Custom Fields.
 
 ## Getting Started
 
+- [Creating Your First Custom Field](first-custom-field) - Adding fields to your content
 - [Creating Your First Post Type](first-post-type) - Basic post type setup
-- [Field Group Basics](field-group-basics) - Creating and configuring field groups
-- [Working with Fields](working-with-fields) - Using different field types
+- [Creating Your First Taxonomy](first-taxonomy) - Grouping your content
+- [Creating Your First Options Page](first-options-page) - Building a global settings page
 
 ## Advanced Topics
 
