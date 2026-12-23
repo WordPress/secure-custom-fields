@@ -315,12 +315,18 @@ class DocGenerator {
 	/**
 	 * Extract WordPress hooks from an AST node.
 	 *
-	 * @param Node   $node      The AST node to check.
-	 * @param string $file_path The relative path to the file.
+	 * @param Node                        $node        The AST node to check.
+	 * @param string                      $file_path   The relative path to the file.
+	 * @param \PhpParser\Comment\Doc|null $doc_comment The docblock of the statement the node is in.
 	 * @return array Extracted hook documentation.
 	 */
-	private function extract_hooks( $node, $file_path ) {
+	private function extract_hooks( $node, $file_path, $doc_comment = null ) {
 		$hooks = array();
+
+		// In `$value = apply_filters( ... )` the docblock belongs to the statement, not to the call.
+		if ( $node instanceof Node\Stmt || $node->getDocComment() ) {
+			$doc_comment = $node->getDocComment();
+		}
 
 		if ( $node instanceof Node\Expr\FuncCall && $node->name instanceof Node\Name ) {
 			$function_name = $node->name->toString();
@@ -328,15 +334,7 @@ class DocGenerator {
 			if ( in_array( $function_name, $this->hook_functions, true ) ) {
 				if ( isset( $node->args[0] ) && $node->args[0]->value instanceof Node\Scalar\String_ ) {
 					$hook_name = $node->args[0]->value->value;
-					$doc       = '';
-					if ( $node->getAttribute( 'comments' ) ) {
-						foreach ( $node->getAttribute( 'comments' ) as $comment ) {
-							if ( $comment instanceof \PhpParser\Comment\Doc ) {
-								$doc = $this->format_doc_block( $comment );
-								break;
-							}
-						}
-					}
+					$doc       = $doc_comment ? $this->format_doc_block( $doc_comment ) : '';
 
 					if ( ! $doc ) {
 						$this->track_undocumented( $file_path, 'hook', $hook_name );
@@ -359,11 +357,11 @@ class DocGenerator {
 				if ( is_array( $sub_node ) ) {
 					foreach ( $sub_node as $sub_sub_node ) {
 						if ( $sub_sub_node instanceof Node ) {
-							$hooks = array_merge( $hooks, $this->extract_hooks( $sub_sub_node, $file_path ) );
+							$hooks = array_merge( $hooks, $this->extract_hooks( $sub_sub_node, $file_path, $doc_comment ) );
 						}
 					}
 				} else {
-					$hooks = array_merge( $hooks, $this->extract_hooks( $sub_node, $file_path ) );
+					$hooks = array_merge( $hooks, $this->extract_hooks( $sub_node, $file_path, $doc_comment ) );
 				}
 			}
 		}
