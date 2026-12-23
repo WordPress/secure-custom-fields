@@ -70,14 +70,14 @@ foreach ( acf_get_combined_field_group_settings_tabs() as $tab_key => $tab_label
 
 	switch ( $tab_key ) {
 		case 'location_rules':
-			echo '<div class="field-group-locations field-group-settings-tab">';
+			echo '<div class="field-group-locations field-group-settings-tab" scf-field>';
 				acf_get_view( 'acf-field-group/locations' );
 
 				do_action( 'acf/field_group/render_additional_location_settings', $field_group );
 			echo '</div>';
 			break;
 		case 'presentation':
-			echo '<div class="field-group-setting-split-container field-group-settings-tab">';
+			echo '<div class="field-group-setting-split-container field-group-settings-tab" scf-field>';
 			echo '<div class="field-group-setting-split">';
 
 			// style
@@ -213,7 +213,7 @@ foreach ( acf_get_combined_field_group_settings_tabs() as $tab_key => $tab_label
 			echo '</div>';
 			break;
 		case 'group_settings':
-			echo '<div class="field-group-settings field-group-settings-tab">';
+			echo '<div class="field-group-settings field-group-settings-tab" scf-field>';
 
 			// active
 			acf_render_field_wrap(
@@ -286,7 +286,7 @@ foreach ( acf_get_combined_field_group_settings_tabs() as $tab_key => $tab_label
 			echo '</div>';
 			break;
 		default:
-			echo '<div class="field-group-' . esc_attr( $tab_key ) . ' field-group-settings-tab">';
+			echo '<div class="field-group-' . esc_attr( $tab_key ) . ' field-group-settings-tab" scf-field>';
 			do_action( 'acf/field_group/render_group_settings_tab/' . $tab_key, $field_group );
 			echo '</div>';
 			break;
