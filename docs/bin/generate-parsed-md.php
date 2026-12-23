@@ -524,12 +524,9 @@ class DocGenerator {
 			$file_path = $this->output_dir . '/hooks/' . $hook_file;
 			if ( file_exists( $file_path ) ) {
 				$content = file_get_contents( $file_path );
-				preg_match_all( '/^## `([^`]+)`/m', $content, $matches );
-				foreach ( $matches[1] as $hook_name ) {
-					if ( ! isset( $hook_counts[ $hook_name ] ) ) {
-						$hook_counts[ $hook_name ] = 0;
-					}
-					++$hook_counts[ $hook_name ];
+				preg_match_all( '/^## `([^`]+)`$(.*?)(?=^## |\z)/ms', $content, $matches, PREG_SET_ORDER );
+				foreach ( $matches as $match ) {
+					$hook_counts[ $match[1] ] = substr_count( $match[2], 'Defined in: ' );
 				}
 			}
 		}
@@ -543,7 +540,7 @@ class DocGenerator {
 		);
 
 		if ( ! empty( $duplicate_hooks ) ) {
-			$markdown .= "# Duplicate Hooks\n\n";
+			$markdown .= "## Duplicate Hooks\n\n";
 			arsort( $duplicate_hooks ); // Sort by count, highest first
 
 			foreach ( $duplicate_hooks as $hook => $count ) {
@@ -614,22 +611,22 @@ class DocGenerator {
 
 			// Save each hook type to its own file
 			foreach ( $grouped_hooks as $type => $hooks ) {
-				$hook_markdown = '# ' . ucfirst( str_replace( '_', ' ', $type ) ) . "\n\n";
+				$hook_markdown = '';
 				foreach ( $hooks as $hook ) {
 					$hook_markdown .= "## `{$hook['name']}`\n\n";
 					if ( ! empty( $hook['doc'] ) ) {
 						$hook_markdown .= "{$hook['doc']}\n\n";
 					}
 					// Add file reference
-					$hook_markdown .= '_Defined in: ' . str_replace( dirname( dirname( __DIR__ ) ) . '/includes/', '', $file->getRealPath() ) . "_\n\n";
+					$hook_markdown .= 'Defined in: `' . str_replace( dirname( dirname( __DIR__ ) ) . '/includes/', '', $file->getRealPath() ) . "`\n\n";
 				}
 
 				$hook_file = $hooks_dir . '/' . $type . '.md';
 
 				// Load existing content
-				$existing_content = file_exists( $hook_file ) ? file_get_contents( $hook_file ) . "\n" : '';
+				$existing_content = file_exists( $hook_file ) ? file_get_contents( $hook_file ) : '# ' . ucfirst( str_replace( '_', ' ', $type ) ) . "\n\n";
 
-				$hook_markdown = $existing_content . $hook_markdown;
+				file_put_contents( $hook_file, $existing_content . $hook_markdown );
 
 				// Track hook files for index generation
 				if ( ! isset( $this->files_by_directory['hooks'] ) ) {
@@ -653,11 +650,18 @@ class DocGenerator {
 					// Keep the title section (first section starting with # )
 					$title = array_shift( $sections );
 
+					// Merge hooks defined in more than one file under one heading.
+					$merged = array();
+					foreach ( $sections as $section ) {
+						list( $heading, $body ) = explode( "\n", $section, 2 );
+						$merged[ $heading ]     = ( $merged[ $heading ] ?? $heading . "\n" ) . $body;
+					}
+
 					// Sort the remaining sections
-					sort( $sections, SORT_STRING | SORT_FLAG_CASE );
+					ksort( $merged, SORT_STRING | SORT_FLAG_CASE );
 
 					// Combine and write back
-					file_put_contents( $file_path, $title . implode( '', $sections ) );
+					file_put_contents( $file_path, $title . implode( '', $merged ) );
 				}
 			}
 

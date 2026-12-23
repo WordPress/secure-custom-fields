@@ -344,6 +344,21 @@
         "parent": "forms",
         "markdown_source": "https://github.com/wordpress/secure-custom-fields/blob/trunk/docs/code-reference/forms/form-front-file.md"
     },
+    "code-reference/hooks/action": {
+        "slug": "action",
+        "parent": "hooks",
+        "markdown_source": "https://github.com/wordpress/secure-custom-fields/blob/trunk/docs/code-reference/hooks/action.md"
+    },
+    "code-reference/hooks/deprecated": {
+        "slug": "deprecated",
+        "parent": "hooks",
+        "markdown_source": "https://github.com/wordpress/secure-custom-fields/blob/trunk/docs/code-reference/hooks/deprecated.md"
+    },
+    "code-reference/hooks/filter": {
+        "slug": "filter",
+        "parent": "hooks",
+        "markdown_source": "https://github.com/wordpress/secure-custom-fields/blob/trunk/docs/code-reference/hooks/filter.md"
+    },
     "code-reference/rest-api/acf-rest-api-functions-file": {
         "slug": "acf-rest-api-functions-file",
         "parent": "rest-api",
