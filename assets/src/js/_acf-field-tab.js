@@ -515,9 +515,9 @@
 		priority: 50,
 
 		actions: {
-			refresh: 'render',
 			prepare: 'render',
 			append: 'render',
+			remount: 'render',
 			unload: 'onUnload',
 			show: 'render',
 			invalid_field: 'onInvalidField',
