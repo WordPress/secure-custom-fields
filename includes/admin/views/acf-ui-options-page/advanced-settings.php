@@ -20,7 +20,7 @@ foreach ( acf_get_combined_options_page_settings_tabs() as $tab_key => $tab_labe
 
 	$wrapper_class = str_replace( '_', '-', $tab_key );
 
-	echo '<div class="acf-ui-options-page-advanced-settings acf-ui-options-page-' . esc_attr( $wrapper_class ) . '-settings">';
+	echo '<div class="acf-ui-options-page-advanced-settings acf-ui-options-page-' . esc_attr( $wrapper_class ) . '-settings" scf-field>';
 
 	switch ( $tab_key ) {
 		case 'visibility':

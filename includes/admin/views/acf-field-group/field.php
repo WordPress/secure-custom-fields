@@ -114,7 +114,7 @@ if ( isset( $field['conditional_logic'] ) && is_array( $field['conditional_logic
 					<?php
 					$wrapper_class = str_replace( '_', '-', $tab_key );
 					?>
-					<div class="acf-field-settings-main acf-field-settings-main-<?php echo esc_attr( $wrapper_class ); ?>">
+					<div class="acf-field-settings-main acf-field-settings-main-<?php echo esc_attr( $wrapper_class ); ?>" scf-field>
 						<?php
 						switch ( $tab_key ) {
 							case 'general':
