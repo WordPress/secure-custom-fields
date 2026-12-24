@@ -320,12 +320,15 @@ class Test_Blocks_Auto_Inline_Editing extends BaseTestCase {
 
 		$markup = '</textarea><img src=x onerror=alert(1)>';
 		foreach ( array( "<!--$markup-->", '&{' . $markup . '}' ) as $value ) {
+			$link = '<a title="' . esc_attr( $value ) . '">x</a>';
+
+			// Since libxml 2.14, the link in the textarea is text.
 			$html = apply_inline_editing_attributes_to_html_string(
-				'<div><textarea><a title="' . esc_attr( $value ) . '">x</a></textarea></div>',
+				"<div>$link<textarea>$link</textarea></div>",
 				array( 'id' => 'block_aie_markup' )
 			);
 
-			$this->assertStringContainsString( '<a title="' . esc_attr( $value ) . '">', $html );
+			$this->assertStringContainsString( $link, $html );
 			$this->assertStringNotContainsString( '<img', $html );
 		}
 	}
