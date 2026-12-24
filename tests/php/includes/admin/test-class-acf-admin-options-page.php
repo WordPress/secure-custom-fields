@@ -20,6 +20,22 @@ acf_include( 'includes/admin/class-acf-admin-options-page.php' );
 class Testable_ACF_Admin_Options_Page extends acf_admin_options_page {
 
 	/**
+	 * Whether to act as on multisite. WorDBless defines MULTISITE as false.
+	 *
+	 * @var bool
+	 */
+	public $multisite = false;
+
+	/**
+	 * Overrides the environment check only.
+	 *
+	 * @return bool
+	 */
+	protected function should_check_stored_user(): bool {
+		return $this->multisite;
+	}
+
+	/**
 	 * Exposes get_options_page_field_groups().
 	 *
 	 * @return array
@@ -583,6 +599,57 @@ class Test_ACF_Admin_Options_Page extends BaseTestCase {
 			$this->restore_test_option( $nested_canary_option, $original_canary, $missing );
 			$this->restore_test_option( $nested_canary_reference, $original_canary_reference, $missing );
 			$wp_roles->for_site();
+		}
+	}
+
+	/**
+	 * On multisite, the administrator of one site cannot overwrite the site's roles.
+	 */
+	public function test_site_administrator_cannot_overwrite_roles_on_multisite() {
+		// WorDBless defines MULTISITE as false, so map the capability as WordPress does on multisite.
+		$this->add_test_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap ) {
+				return 'setup_network' === $cap ? array( 'manage_network_options' ) : $caps;
+			},
+			10,
+			2
+		);
+
+		$user_id = wp_insert_user(
+			array(
+				'user_login' => 'scf_site_administrator',
+				'user_pass'  => 'password',
+				'role'       => 'administrator',
+			)
+		);
+		wp_set_current_user( $user_id );
+		$this->assertTrue( current_user_can( 'manage_options' ) );
+
+		$this->add_page_group(
+			'group_multisite_roles',
+			self::LOW_PAGE_SLUG,
+			array( $this->make_text_field( 'field_multisite_roles', array( 'name' => 'roles' ) ) )
+		);
+		$this->options_page->page = $this->make_page( self::LOW_PAGE_SLUG, 'wp_user' );
+
+		$missing = new stdClass();
+		$roles   = get_option( 'wp_user_roles', $missing );
+
+		try {
+			$this->options_page->save_test_values(
+				array(
+					'field_multisite_roles' => array(
+						'administrator' => array( 'capabilities' => array( 'manage_network_users' => 1 ) ),
+					),
+				)
+			);
+
+			$this->assertTrue( $this->options_page->last_save_blocked_values() );
+			$this->assertEquals( $roles, get_option( 'wp_user_roles', $missing ) );
+		} finally {
+			$this->restore_test_option( 'wp_user_roles', $roles, $missing );
+			delete_option( '_wp_user_roles' );
 		}
 	}
 
@@ -1245,6 +1312,66 @@ class Test_ACF_Admin_Options_Page extends BaseTestCase {
 		}
 
 		$this->assertTrue( $died, 'admin_load() should not load a page the user cannot access.' );
+	}
+
+	/**
+	 * On multisite, a page stored in user meta only loads for users who can edit that user.
+	 */
+	public function test_admin_load_checks_the_stored_user_on_multisite() {
+		$user_id = wp_insert_user(
+			array(
+				'user_login' => 'options_editor_' . uniqid(),
+				'user_pass'  => 'password',
+				'role'       => 'editor',
+			)
+		);
+		wp_set_current_user( $user_id );
+
+		$this->assertTrue( $this->can_load_page_stored_in( 'user_' . ( $user_id + 1 ) ), 'A single site does not check the stored user.' );
+
+		$this->options_page->multisite = true;
+		$this->assertTrue( $this->can_load_page_stored_in( 'user_' . $user_id ) );
+		$this->assertTrue( $this->can_load_page_stored_in( 'my_options' ) );
+		$this->assertFalse( $this->can_load_page_stored_in( 'user_' . ( $user_id + 1 ) ) );
+	}
+
+	/**
+	 * Loads an options page and returns whether it was allowed.
+	 *
+	 * @param string $post_id Page storage identifier.
+	 * @return bool
+	 */
+	private function can_load_page_stored_in( $post_id ) {
+		global $plugin_page;
+
+		$pages_backup = acf_options_page()->pages;
+		$plugin_page  = 'scf-test-storage'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restored below.
+		$die_handler  = static function () {
+			return static function () {
+				throw new RuntimeException( 'wp_die' );
+			};
+		};
+
+		acf_options_page()->pages = array();
+		acf_add_options_page(
+			array(
+				'menu_slug'  => $plugin_page,
+				'capability' => 'edit_posts',
+				'post_id'    => $post_id,
+			)
+		);
+		add_filter( 'wp_die_handler', $die_handler );
+
+		try {
+			$this->options_page->admin_load();
+			return true;
+		} catch ( RuntimeException $e ) {
+			return false;
+		} finally {
+			remove_filter( 'wp_die_handler', $die_handler );
+			$plugin_page              = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Resetting globals in tests.
+			acf_options_page()->pages = $pages_backup;
+		}
 	}
 
 	/**

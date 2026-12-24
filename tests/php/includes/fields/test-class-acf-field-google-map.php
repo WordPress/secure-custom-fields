@@ -108,6 +108,74 @@ class Test_ACF_Field_Google_Map extends Abstract_ACF_Field_Test {
 	}
 
 	/**
+	 * Test update_value filters markup hidden behind JSON escapes, and keeps the number types.
+	 */
+	public function test_update_value_filters_decoded_markup() {
+		wp_set_current_user( 0 );
+		$location = array_merge( $this->get_sample_location(), array( 'city' => '<img src="x" onerror="alert(1)">' ) );
+		$json     = wp_json_encode( $location, JSON_HEX_TAG );
+
+		$result = $this->field_instance->update_value( wp_slash( $json ), $this->post_id, $this->get_field() );
+
+		$this->assertStringNotContainsString( '<', $json );
+		$this->assertSame( '<img src="x">', $result['city'] );
+		$this->assertSame( 40.7128, $result['lat'] );
+		$this->assertSame( 14, $result['zoom'] );
+	}
+
+	/**
+	 * Test update_value filters decoded markup when the current user can save unfiltered HTML, as they may
+	 * be viewing or saving a block that someone else wrote.
+	 */
+	public function test_update_value_filters_decoded_markup_for_users_with_unfiltered_html() {
+		add_filter( 'acf/allow_unfiltered_html', '__return_true' );
+		$location = array_merge( $this->get_sample_location(), array( 'city' => '<img src="x" onerror="alert(1)">' ) );
+		$json     = wp_json_encode( $location, JSON_HEX_TAG );
+
+		$result = $this->field_instance->update_value( wp_slash( $json ), $this->post_id, $this->get_field() );
+		remove_filter( 'acf/allow_unfiltered_html', '__return_true' );
+
+		$this->assertSame( '<img src="x">', $result['city'] );
+	}
+
+	/**
+	 * Test update_value keeps a location without markup exactly as sent.
+	 *
+	 * @dataProvider data_unfiltered_html
+	 *
+	 * @param bool $unfiltered_html Whether the user can save unfiltered HTML.
+	 */
+	public function test_update_value_keeps_plain_text( $unfiltered_html ) {
+		$callback = $unfiltered_html ? '__return_true' : '__return_false';
+		add_filter( 'acf/allow_unfiltered_html', $callback );
+		$location = array(
+			'address'   => 'C/ "Peña" & O\'Brien 3, Köln',
+			'lat'       => 40.7128,
+			'lng'       => -74,
+			'zoom'      => 14,
+			'post_code' => '08001',
+			'state'     => '',
+		);
+
+		$result = $this->field_instance->update_value( wp_slash( wp_json_encode( $location ) ), $this->post_id, $this->get_field() );
+		remove_filter( 'acf/allow_unfiltered_html', $callback );
+
+		$this->assertSame( $location, $result );
+	}
+
+	/**
+	 * Data provider for test_update_value_keeps_plain_text.
+	 *
+	 * @return array
+	 */
+	public function data_unfiltered_html() {
+		return array(
+			'with unfiltered_html'    => array( true ),
+			'without unfiltered_html' => array( false ),
+		);
+	}
+
+	/**
 	 * Test get_rest_schema returns valid schema.
 	 *
 	 * Note: Google Map schema type may be an array containing multiple types
@@ -137,6 +205,15 @@ class Test_ACF_Field_Google_Map extends Abstract_ACF_Field_Test {
 		$result = $this->field_instance->load_value( $location, $this->post_id, $field );
 
 		$this->assertIsArray( $result );
+	}
+
+	/**
+	 * Test load_value doesn't URL-decode a string, which block data can hold, into markup.
+	 */
+	public function test_load_value_ignores_strings() {
+		$value = 'city=' . rawurlencode( '<img src="x" onerror="alert(1)">' );
+
+		$this->assertFalse( $this->field_instance->load_value( $value, $this->post_id, $this->get_field() ) );
 	}
 
 	/**

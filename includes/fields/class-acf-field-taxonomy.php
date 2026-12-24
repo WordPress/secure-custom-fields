@@ -447,13 +447,14 @@ if ( ! class_exists( 'acf_field_taxonomy' ) ) :
 		/**
 		 * Checks whether an object keeps terms of a taxonomy.
 		 *
-		 * Posts keep terms in any taxonomy. Other objects share the term relationships table with posts,
-		 * so they only keep terms in taxonomies registered for their object type. For users and comments,
-		 * that must be the taxonomy's only object type, since the terms would also belong to any other
-		 * object with the same ID.
+		 * Objects share the term relationships table, so terms also belong to any other object with the
+		 * same ID. Posts keep terms in any taxonomy that isn't registered only for users or comments. Other
+		 * objects only keep terms in taxonomies registered for their object type, which for users and
+		 * comments must be the taxonomy's only object type.
 		 *
 		 * @since SCF 6.9.9
 		 * @since SCF 6.9.13 Users and comments only keep terms in taxonomies registered for no other object type.
+		 * @since SCF 6.9.14 Posts don't keep terms in taxonomies registered only for users or comments.
 		 *
 		 * @param string         $type     The object type, as returned by acf_decode_post_id().
 		 * @param integer|string $id       The object ID.
@@ -463,7 +464,8 @@ if ( ! class_exists( 'acf_field_taxonomy' ) ) :
 		private function object_uses_taxonomy( $type, $id, $taxonomy ) {
 			switch ( $type ) {
 				case 'post':
-					return true;
+					$object_types = get_taxonomy( $taxonomy )->object_type ?? array();
+					return ! $object_types || array_diff( $object_types, array( 'user', 'comment' ) );
 				case 'user':
 				case 'comment':
 					return is_object_in_taxonomy( $type, $taxonomy )

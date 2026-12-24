@@ -1,7 +1,7 @@
 <?php
 /**
- * Tests for which attachments File, Image and Gallery fields save, render and format for users who can't
- * read them.
+ * Tests for which attachments File, Image, Gallery and Icon Picker fields save, render and format for users
+ * who can't read them.
  *
  * @package wordpress/secure-custom-fields
  */
@@ -28,10 +28,11 @@ class Test_ACF_Attachment_Field_Readability extends BaseTestCase {
 		parent::set_up();
 
 		$field_types = array(
-			'file'     => array( 'acf_field_file', 'includes/fields/class-acf-field-file.php' ),
-			'image'    => array( 'acf_field_image', 'includes/fields/class-acf-field-image.php' ),
-			'gallery'  => array( 'acf_field_gallery', 'includes/fields/class-acf-field-gallery.php' ),
-			'repeater' => array( 'acf_field_repeater', 'includes/fields/class-acf-field-repeater.php' ),
+			'file'        => array( 'acf_field_file', 'includes/fields/class-acf-field-file.php' ),
+			'image'       => array( 'acf_field_image', 'includes/fields/class-acf-field-image.php' ),
+			'gallery'     => array( 'acf_field_gallery', 'includes/fields/class-acf-field-gallery.php' ),
+			'icon_picker' => array( 'acf_field_icon_picker', 'includes/fields/class-acf-field-icon_picker.php' ),
+			'repeater'    => array( 'acf_field_repeater', 'includes/fields/class-acf-field-repeater.php' ),
 		);
 		if ( ! class_exists( 'acf_repeater_table' ) ) {
 			acf_include( 'includes/fields/class-acf-repeater-table.php' );
@@ -44,7 +45,7 @@ class Test_ACF_Attachment_Field_Readability extends BaseTestCase {
 			}
 		}
 
-		foreach ( array( 'file', 'image', 'gallery' ) as $type ) {
+		foreach ( array( 'file', 'image', 'gallery', 'icon_picker' ) as $type ) {
 			acf_add_local_field(
 				array(
 					'key'           => "field_attachment_{$type}",
@@ -84,7 +85,7 @@ class Test_ACF_Attachment_Field_Readability extends BaseTestCase {
 	public function tear_down(): void {
 		remove_filter( 'posts_pre_query', array( $this, 'filter_attachment_query' ), 10 );
 
-		foreach ( array( 'file', 'image', 'gallery' ) as $type ) {
+		foreach ( array( 'file', 'image', 'gallery', 'icon_picker' ) as $type ) {
 			acf_remove_local_field( "field_attachment_{$type}" );
 		}
 		foreach ( $this->posts as $post_id ) {
@@ -113,6 +114,32 @@ class Test_ACF_Attachment_Field_Readability extends BaseTestCase {
 			array( (string) $this->posts['publish'], (string) $this->posts['unattached'] ),
 			$this->save_submitted( 'gallery', array( $this->posts['private'], $this->posts['publish'], $this->posts['draft'], $this->posts['unattached'] ) )
 		);
+	}
+
+	/** A visitor can't save a Media Library icon they can't read, unless the field already stores it. */
+	public function test_submitted_save_drops_new_unreadable_icon() {
+		$icon  = static function ( $type, $attachment_id ) {
+			return array(
+				'type'  => $type,
+				'value' => (string) $attachment_id,
+			);
+		};
+		$empty = $icon( '', '' );
+
+		$this->assertSame( $empty, $this->save_submitted( 'icon_picker', $icon( 'media_library', $this->posts['private'] ) ) );
+		$this->assertSame( $empty, $this->save_submitted( 'icon_picker', $icon( 'media_library', $this->posts['draft'] ) ) );
+
+		$readable = $icon( 'media_library', $this->posts['publish'] );
+		$this->assertSame( $readable, $this->save_submitted( 'icon_picker', $readable ) );
+
+		// Saving the ID as a URL icon first doesn't count as a stored attachment.
+		$url = $icon( 'url', $this->posts['private'] );
+		$this->assertSame( $url, $this->save_submitted( 'icon_picker', $url ) );
+		$this->assertSame( $empty, $this->save_submitted( 'icon_picker', $icon( 'media_library', $this->posts['private'] ) ) );
+
+		$stored = $icon( 'media_library', $this->posts['private'] );
+		acf_update_value( $stored, $this->posts['host'], acf_get_field( 'field_attachment_icon_picker' ) );
+		$this->assertSame( $stored, $this->save_submitted( 'icon_picker', $stored ) );
 	}
 
 	/** Media the visitor can't read is kept when it's already stored in the field, even if its Repeater row moves. */

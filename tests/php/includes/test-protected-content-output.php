@@ -344,7 +344,7 @@ class Test_Protected_Content_Output extends BaseTestCase {
 
 		$this->assertSame( 'Public value', do_shortcode( $shortcode ) );
 
-		foreach ( array( 'core/latest-comments', 'core/comments', 'core/comment-template', 'core/post-comments', 'core/rss', 'core/breadcrumbs' ) as $block_name ) {
+		foreach ( array( 'core/latest-comments', 'core/comments', 'core/comment-template', 'core/post-comments', 'core/rss', 'core/breadcrumbs', 'core/latest-posts', 'core/post-title', 'core/post-excerpt', 'core/post-featured-image', 'core/post-navigation-link', 'core/read-more' ) as $block_name ) {
 			$block_content = $this->render_block_output( $block_name, '<p>' . $shortcode . '</p>' );
 			$this->assertStringNotContainsString( 'Public value', do_shortcode( $block_content ), $block_name );
 		}
@@ -355,8 +355,47 @@ class Test_Protected_Content_Output extends BaseTestCase {
 		$custom_html = $this->render_block_output( 'core/legacy-widget', '<p>' . $shortcode . '</p>', array( 'idBase' => 'custom_html' ) );
 		$this->assertSame( '<p>Public value</p>', do_shortcode( $custom_html ) );
 
-		$paragraph = $this->render_block_output( 'core/paragraph', '<p>' . $shortcode . '</p>' );
+		$paragraph = $this->render_block_output( 'core/paragraph', '<p>' . $shortcode . '</p>', array(), '<p>' . $shortcode . '</p>' );
 		$this->assertSame( '<p>Public value</p>', do_shortcode( $paragraph ) );
+
+		$pattern = $this->render_block_output( 'core/block', '<p>' . $shortcode . '</p>', array( 'ref' => 1 ) );
+		$this->assertSame( '<p>Public value</p>', do_shortcode( $pattern ) );
+
+		// The author's own shortcode in a block attribute still runs, but not one printed next to it.
+		$read_more = $this->render_block_output( 'core/read-more', '<a>' . $shortcode . '<span>[acf field="protected_output_text"]</span></a>', array( 'content' => $shortcode ) );
+		$this->assertSame( '<a>Public value<span>&#091;acf field="protected_output_text"]</span></a>', do_shortcode( $read_more ) );
+	}
+
+	/**
+	 * The shortcode does not run in field values that a bound block prints, only in the block's own content.
+	 */
+	public function test_shortcode_does_not_run_in_bound_block_output() {
+		update_field( 'protected_output_text', 'Public value', $this->public_id );
+		acf_get_store( 'values' )->reset();
+
+		$GLOBALS['post'] = get_post( $this->public_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$html            = '<p>[acf field="protected_output_text" post_id="' . $this->public_id . '"]</p>';
+		$bound_to        = static function ( $source ) {
+			return array( 'metadata' => array( 'bindings' => array( 'content' => array( 'source' => $source ) ) ) );
+		};
+
+		foreach ( array( 'acf/field', 'core/post-meta' ) as $source ) {
+			$bound = $this->render_block_output( 'core/paragraph', $html, $bound_to( $source ), '<p></p>' );
+			$this->assertStringNotContainsString( 'Public value', do_shortcode( $bound ), $source );
+		}
+
+		// Other spellings that WordPress also runs: a tag inside an unclosed one, and one with a slash after its name.
+		foreach ( array( '<p>[acf ' . $html, str_replace( '[acf ', '[acf/ ', $html ) ) as $variant ) {
+			$this->assertStringContainsString( 'Public value', do_shortcode( $variant ) );
+			$bound = $this->render_block_output( 'core/paragraph', $variant, $bound_to( 'acf/field' ), '<p></p>' );
+			$this->assertStringNotContainsString( 'Public value', do_shortcode( $bound ), $variant );
+		}
+
+		$fallback = $this->render_block_output( 'core/paragraph', $html, $bound_to( 'acf/field' ), $html );
+		$this->assertSame( '<p>Public value</p>', do_shortcode( $fallback ) );
+
+		$override = $this->render_block_output( 'core/paragraph', $html, $bound_to( 'core/pattern-overrides' ), '<p></p>' );
+		$this->assertSame( '<p>Public value</p>', do_shortcode( $override ) );
 	}
 
 	/**
@@ -436,15 +475,16 @@ class Test_Protected_Content_Output extends BaseTestCase {
 	 * @param string $block_name    The block name.
 	 * @param string $block_content The block output.
 	 * @param array  $attrs         The block attributes.
+	 * @param string $inner_html    The HTML saved in the block.
 	 * @return string
 	 */
-	private function render_block_output( $block_name, $block_content, $attrs = array() ) {
+	private function render_block_output( $block_name, $block_content, $attrs = array(), $inner_html = '' ) {
 		$parsed_block = array(
 			'blockName'    => $block_name,
 			'attrs'        => $attrs,
 			'innerBlocks'  => array(),
-			'innerHTML'    => $block_content,
-			'innerContent' => array( $block_content ),
+			'innerHTML'    => $inner_html,
+			'innerContent' => array( $inner_html ),
 		);
 
 		return apply_filters( 'render_block', $block_content, $parsed_block, new WP_Block( $parsed_block ) );

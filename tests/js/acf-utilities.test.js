@@ -196,6 +196,19 @@ describe( 'SCF Core Utilities', () => {
 			expect( acf.__( 'Hello' ) ).toBe( 'Hello' );
 		} );
 
+		it( '__() should ignore page elements with the id acfL10n', () => {
+			delete window.acfL10n;
+			document.body.innerHTML =
+				'<a id="acfL10n"></a><a id="acfL10n" name="Loading" href="tel:1"></a>';
+
+			jest.isolateModules( () => {
+				require( '../../assets/src/js/_acf.js' );
+			} );
+
+			expect( window.acf.__( 'Loading' ) ).toBe( 'Loading' );
+			document.body.innerHTML = '';
+		} );
+
 		it( '__() should return the translation from acfL10n', () => {
 			window.acfL10n.Hello = 'Hola';
 

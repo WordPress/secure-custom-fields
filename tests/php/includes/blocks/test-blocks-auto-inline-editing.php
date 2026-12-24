@@ -313,6 +313,46 @@ class Test_Blocks_Auto_Inline_Editing extends BaseTestCase {
 	}
 
 	/**
+	 * Test that escaped markup in an attribute stays escaped, also in the two forms libxml does not escape.
+	 */
+	public function test_apply_attributes_keeps_attribute_markup_escaped() {
+		$GLOBALS['acf_fields_used_in_block_render_template'] = array();
+
+		$markup = '</textarea><img src=x onerror=alert(1)>';
+		foreach ( array( "<!--$markup-->", '&{' . $markup . '}' ) as $value ) {
+			$html = apply_inline_editing_attributes_to_html_string(
+				'<div><textarea><a title="' . esc_attr( $value ) . '">x</a></textarea></div>',
+				array( 'id' => 'block_aie_markup' )
+			);
+
+			$this->assertStringContainsString( '<a title="' . esc_attr( $value ) . '">', $html );
+			$this->assertStringNotContainsString( '<img', $html );
+		}
+	}
+
+	/**
+	 * Test that an attribute name that libxml would split in two stays as it was.
+	 */
+	public function test_apply_attributes_keeps_long_attribute_name() {
+		$GLOBALS['acf_fields_used_in_block_render_template'] = array(
+			array(
+				'name'  => 'byline',
+				'value' => 'acf_auto_inline_editing_field_name_byline',
+				'type'  => 'text',
+			),
+		);
+
+		$details = '<details data-' . str_repeat( 'a', 95 ) . 'ontoggle="alert(1)"><summary>More</summary></details>';
+		$html    = apply_inline_editing_attributes_to_html_string(
+			"<div>$details<p>acf_auto_inline_editing_field_name_byline</p></div>",
+			array( 'id' => 'block_aie_long' )
+		);
+
+		$this->assertStringContainsString( $details, $html );
+		$this->assertStringNotContainsString( 'acf_auto_inline_editing_field_name_', $html );
+	}
+
+	/**
 	 * Test that removing a placeholder from mixed text keeps "&" in the remaining text.
 	 */
 	public function test_apply_attributes_strips_placeholder_and_preserves_ampersands() {

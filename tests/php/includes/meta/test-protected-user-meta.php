@@ -71,6 +71,7 @@ class Test_Protected_User_Meta extends BaseTestCase {
 			array( 'wp_12_user_level' ),
 			array( 'session_tokens' ),
 			array( '_application_passwords' ),
+			array( '_new_email' ),
 			array( 'wp_capabilit\\ies' ),
 			array( 'session\\_tokens' ),
 			array( 'wp_wp_3_capabilities' ),

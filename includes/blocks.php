@@ -1063,6 +1063,7 @@ function acf_rendered_block( $attributes, $content = '', $is_preview = false, $p
 			$content = '<div class="' . $class . '">' . $content . '</div>';
 		}
 
+		$html = scf_escape_shortcodes_from_outside_block( $html, array( $attributes, $content ) );
 		$html = acf_replace_inner_blocks_in_block_content( $content, $html );
 	}
 
@@ -1208,6 +1209,7 @@ function acf_rendered_block_v3( $attributes, $content = '', $is_preview = false,
 			$content = '<div class="' . $class . '">' . $content . '</div>';
 		}
 
+		$html = scf_escape_shortcodes_from_outside_block( $html, array( $attributes, $content ) );
 		$html = acf_replace_inner_blocks_in_block_content( $content, $html );
 	}
 
