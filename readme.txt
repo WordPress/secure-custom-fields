@@ -250,6 +250,9 @@ For 6.9.8 and earlier, see [changelog.txt](https://github.com/WordPress/secure-c
 
 == Upgrade Notice ==
 
+= 6.9.14 =
+Security: hardens several fields, the `[acf]` shortcode, the block editor preview, the registration form and options pages on multisite. It also fixes the settings tabs in the admin screens.
+
 = 6.9.13 =
 Security: Schema.org JSON-LD output leaves out media and posts the visitor can't read, and Taxonomy fields only update the terms of comments and users in taxonomies not shared with other object types.
 
