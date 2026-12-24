@@ -247,6 +247,16 @@ function apply_inline_editing_attributes_to_html_string( $html_string, $block ):
 	$xpath    = new \DOMXPath( $dom );
 	$elements = $xpath->query( '//*' );
 
+	// libxml cuts attribute names at 100 characters and reads the rest as another attribute, such as an event handler.
+	// Leave the template output as it was, without the placeholders of empty fields.
+	if ( $xpath->query( '//@*[string-length(name()) >= 100]' )->length ) {
+		$placeholders = array();
+		foreach ( $acf_fields_used_in_block_render_template as $field_data ) {
+			$placeholders[ 'acf_auto_inline_editing_field_name_' . $field_data['name'] ] = '';
+		}
+		return strtr( $html_string, $placeholders );
+	}
+
 	// Iterate over elements and modify based on text content
 	foreach ( $elements as $element ) {
 		$field_names_for_popover = array();
@@ -387,5 +397,23 @@ function apply_inline_editing_attributes_to_html_string( $html_string, $block ):
 	// phpcs:ignore WordPress.NamingConventions.ValidVariableName
 	$dom->formatOutput = false;
 
-	return str_replace( '<meta charset="UTF-8">', '', $dom->saveHTML() );
+	// libxml does not escape "<!--...-->" and "&{...}" in attribute values, so text the template escaped could become HTML.
+	foreach ( $xpath->query( '//@*[contains(., "<") or contains(., "&")]' ) as $attribute ) {
+		$attribute->value = strtr(
+			$attribute->value,
+			array(
+				'<' => '__scf_lt__',
+				'&' => '__scf_amp__',
+			)
+		);
+	}
+
+	return strtr(
+		$dom->saveHTML(),
+		array(
+			'<meta charset="UTF-8">' => '',
+			'__scf_lt__'             => '&lt;',
+			'__scf_amp__'            => '&amp;',
+		)
+	);
 }

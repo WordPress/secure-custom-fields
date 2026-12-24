@@ -2240,8 +2240,8 @@ function _acf_is_checking_submitted_post_ids() {
 
 /**
  * The internal ACF function to return whether a field is, or contains, a Relationship, Post Object,
- * Page Link, File, Image or Gallery field, at any depth inside Repeater, Group, Clone and Flexible Content
- * fields.
+ * Page Link, File, Image, Gallery or Icon Picker field, at any depth inside Repeater, Group, Clone and
+ * Flexible Content fields.
  *
  * @since ACF 6.8.11
  * @since SCF 6.9.11 Also matches File, Image and Gallery fields.
@@ -2258,7 +2258,7 @@ function _acf_field_has_relational_fields( $field ) {
 		return $cache[ $key ];
 	}
 
-	$has_relational = in_array( $field['type'] ?? '', array( 'relationship', 'post_object', 'page_link', 'file', 'image', 'gallery' ), true );
+	$has_relational = in_array( $field['type'] ?? '', array( 'relationship', 'post_object', 'page_link', 'file', 'image', 'gallery', 'icon_picker' ), true );
 	$children       = acf_get_array( $field['sub_fields'] ?? array() );
 
 	foreach ( acf_get_array( $field['layouts'] ?? array() ) as $layout ) {
@@ -2278,6 +2278,25 @@ function _acf_field_has_relational_fields( $field ) {
 	}
 
 	return $has_relational;
+}
+
+/**
+ * Returns the post IDs in a relational field's stored value.
+ *
+ * @since SCF 6.9.14
+ *
+ * @param mixed $value The stored value.
+ * @return array
+ */
+function _scf_get_ids_in_stored_value( $value ) {
+	$value = acf_get_array( acf_maybe_unserialize( $value ) );
+
+	// Icon Picker fields only store an attachment ID for Media Library icons.
+	if ( isset( $value['type'] ) && 'media_library' !== $value['type'] ) {
+		return array();
+	}
+
+	return array_filter( $value, 'is_numeric' );
 }
 
 /**
@@ -2324,17 +2343,15 @@ function _acf_get_stored_post_ids_snapshot( $post_id ) {
 
 			if ( ! isset( $relational[ $field_key ] ) ) {
 				$field                    = acf_get_field( $field_key );
-				$relational[ $field_key ] = $field && in_array( $field['type'], array( 'relationship', 'post_object', 'page_link', 'file', 'image', 'gallery' ), true );
+				$relational[ $field_key ] = $field && in_array( $field['type'], array( 'relationship', 'post_object', 'page_link', 'file', 'image', 'gallery', 'icon_picker' ), true );
 			}
 
 			if ( ! $relational[ $field_key ] ) {
 				continue;
 			}
 
-			foreach ( acf_get_array( acf_maybe_unserialize( $value ) ) as $id ) {
-				if ( is_numeric( $id ) ) {
-					$snapshot['ids'][ $field_key ][ (string) $id ] = true;
-				}
+			foreach ( _scf_get_ids_in_stored_value( $value ) as $id ) {
+				$snapshot['ids'][ $field_key ][ (string) $id ] = true;
 			}
 		}
 
@@ -2446,8 +2463,8 @@ function acf_remove_disallowed_post_ids( $value, $post_id, $field ) {
 	// Values saved without a field key reference, such as by an import, can only be found by name. This reads
 	// the stored value directly, before this field is updated, so `acf/load_value` filters can't add to it.
 	if ( ! isset( $snapshot['names'][ $field['name'] ] ) ) {
-		$legacy_ids = acf_get_array( acf_get_metadata_by_field( _acf_get_stored_values_post_id( $post_id ), $field ) );
-		$stored_ids = $stored_ids + array_fill_keys( array_map( 'strval', array_filter( $legacy_ids, 'is_numeric' ) ), true );
+		$legacy_ids = _scf_get_ids_in_stored_value( acf_get_metadata_by_field( _acf_get_stored_values_post_id( $post_id ), $field ) );
+		$stored_ids = $stored_ids + array_fill_keys( array_map( 'strval', $legacy_ids ), true );
 	}
 
 	$is_allowed = function ( $id ) use ( $stored_ids, $field ) {

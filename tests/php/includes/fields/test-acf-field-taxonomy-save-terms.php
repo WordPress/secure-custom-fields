@@ -40,6 +40,8 @@ class Test_ACF_Field_Taxonomy_Save_Terms extends BaseTestCase {
 		register_taxonomy( 'scf_order_tax', 'shop_order' );
 		register_taxonomy( 'scf_shared_tax', array( 'post', 'comment', 'user' ) );
 		register_taxonomy( 'scf_comment_user_tax', array( 'comment', 'user' ) );
+		register_taxonomy( 'scf_page_tax', 'page' );
+		register_taxonomy( 'scf_attachment_tax', 'attachment:image' );
 		register_taxonomy(
 			'scf_admin_tax',
 			'post',
@@ -58,7 +60,7 @@ class Test_ACF_Field_Taxonomy_Save_Terms extends BaseTestCase {
 	 */
 	public function tear_down() {
 		remove_action( 'set_object_terms', array( $this, 'record_write' ), 10 );
-		foreach ( array( 'scf_post_tax', 'scf_user_tax', 'scf_comment_tax', 'scf_order_tax', 'scf_admin_tax', 'scf_shared_tax', 'scf_comment_user_tax' ) as $taxonomy ) {
+		foreach ( array( 'scf_post_tax', 'scf_user_tax', 'scf_comment_tax', 'scf_order_tax', 'scf_admin_tax', 'scf_shared_tax', 'scf_comment_user_tax', 'scf_page_tax', 'scf_attachment_tax' ) as $taxonomy ) {
 			unregister_taxonomy( $taxonomy );
 		}
 		wp_set_current_user( 0 );
@@ -76,7 +78,7 @@ class Test_ACF_Field_Taxonomy_Save_Terms extends BaseTestCase {
 	 * @param string  $taxonomy  The taxonomy.
 	 */
 	public function record_write( $object_id, $terms, $tt_ids, $taxonomy ) {
-		if ( in_array( $taxonomy, array( 'scf_post_tax', 'scf_user_tax', 'scf_comment_tax', 'scf_order_tax', 'scf_admin_tax', 'scf_shared_tax', 'scf_comment_user_tax' ), true ) ) {
+		if ( in_array( $taxonomy, array( 'scf_post_tax', 'scf_user_tax', 'scf_comment_tax', 'scf_order_tax', 'scf_admin_tax', 'scf_shared_tax', 'scf_comment_user_tax', 'scf_page_tax', 'scf_attachment_tax' ), true ) ) {
 			$this->writes[] = array( (int) $object_id, $taxonomy );
 		}
 	}
@@ -323,6 +325,124 @@ class Test_ACF_Field_Taxonomy_Save_Terms extends BaseTestCase {
 	}
 
 	/**
+	 * Posts don't write terms in taxonomies registered only for users or comments, which can have the same ID.
+	 *
+	 * @dataProvider data_user_and_comment_taxonomies
+	 *
+	 * @param string $taxonomy The field's taxonomy.
+	 */
+	public function test_post_save_does_not_write_terms_to_a_user_or_comment_with_the_same_id( $taxonomy ) {
+		$post_id = wp_insert_post( array( 'post_title' => 'Target' ) );
+
+		$this->save_terms( $taxonomy, $post_id );
+		$this->save_terms( $taxonomy, "attachment_{$post_id}" );
+
+		$this->assertSame( array(), $this->writes );
+	}
+
+	/**
+	 * Taxonomies that aren't registered for any post type.
+	 *
+	 * @return array
+	 */
+	public function data_user_and_comment_taxonomies() {
+		return array(
+			'users'              => array( 'scf_user_tax' ),
+			'comments'           => array( 'scf_comment_tax' ),
+			'comments and users' => array( 'scf_comment_user_tax' ),
+		);
+	}
+
+	/**
+	 * Posts still save terms in taxonomies of another post type, and attachments in taxonomies of a MIME type.
+	 */
+	public function test_posts_still_save_terms_in_taxonomies_of_other_post_types() {
+		$post_id = wp_insert_post( array( 'post_title' => 'Target' ) );
+
+		$this->save_terms( 'scf_page_tax', $post_id );
+		$this->save_terms( 'scf_attachment_tax', "attachment_{$post_id}" );
+
+		$this->assertSame(
+			array(
+				array( $post_id, 'scf_page_tax' ),
+				array( $post_id, 'scf_attachment_tax' ),
+			),
+			$this->writes
+		);
+	}
+
+	/**
+	 * A front-end form that creates a post only writes terms in taxonomies registered for a post type.
+	 *
+	 * @dataProvider data_new_post_form
+	 *
+	 * @param string  $taxonomy The field's taxonomy.
+	 * @param boolean $writes   Whether the new post gets the terms.
+	 */
+	public function test_front_end_form_that_creates_a_post_with_the_id_of_a_user( $taxonomy, $writes ) {
+		$field   = array_merge( $this->get_field( $taxonomy ), array( 'field_type' => 'checkbox' ) );
+		$user_id = wp_insert_user(
+			array(
+				'user_login' => 'same_id_' . uniqid(),
+				'user_pass'  => 'password',
+			)
+		);
+		$post_id = 0;
+		$record  = function ( $form, $saved_id ) use ( &$post_id ) {
+			$post_id = $saved_id;
+		};
+
+		// WorDBless drops the field type's hooks between tests if this file is the first to load it.
+		if ( ! has_action( 'acf/save_post', array( $this->field_type, 'save_post' ) ) ) {
+			acf_register_field_type( 'acf_field_taxonomy' );
+		}
+
+		acf_add_local_field( $field );
+		add_action( 'acf/submit_form', $record, 10, 2 );
+		$_POST['acf'] = array( $field['key'] => array( '3' ) );
+
+		// Give the new post the user's ID. In a database, posts and users have separate ID counters.
+		$counter                 = \WorDBless\InsertId::$id;
+		\WorDBless\InsertId::$id = $user_id - 1;
+
+		$form_front = acf_get_instance( 'acf_form_front' );
+		$form_front->submit_form(
+			$form_front->validate_form(
+				array(
+					'post_id'  => 'new_post',
+					'new_post' => array(
+						'post_title' => 'Submission',
+					),
+					'fields'   => array( $field['key'] ),
+					'return'   => '',
+				)
+			)
+		);
+
+		\WorDBless\InsertId::$id = $counter;
+		unset( $_POST['acf'] );
+		remove_action( 'acf/submit_form', $record, 10 );
+		acf_remove_local_field( $field['key'] );
+
+		$this->assertSame( $user_id, $post_id );
+		$this->assertSame( array( '3' ), get_post_meta( $post_id, $field['name'], true ) );
+		$this->assertSame( $writes ? array( array( $post_id, $taxonomy ) ) : array(), $this->writes );
+	}
+
+	/**
+	 * Data for test_front_end_form_that_creates_a_post_with_the_id_of_a_user().
+	 *
+	 * @return array
+	 */
+	public function data_new_post_form() {
+		return array(
+			'registered for users'           => array( 'scf_user_tax', false ),
+			'registered for posts'           => array( 'scf_post_tax', true ),
+			'registered for posts and users' => array( 'scf_shared_tax', true ),
+		);
+	}
+
+	/**
 	 * Fields that load terms only read them for objects that keep terms of the taxonomy.
 	 *
 	 * @dataProvider data_load_terms
@@ -360,6 +480,12 @@ class Test_ACF_Field_Taxonomy_Save_Terms extends BaseTestCase {
 			'user, shared with posts'         => array( 'scf_shared_tax', 'user_7', array( 3 ) ),
 			'comment, shared with users only' => array( 'scf_comment_user_tax', 'comment_7', array( 3 ) ),
 			'term'                            => array( 'scf_post_tax', 'term_7', array( 3 ) ),
+			'post, own taxonomy'              => array( 'scf_post_tax', 7, array( 9 ) ),
+			'post, other post type'           => array( 'scf_page_tax', 7, array( 9 ) ),
+			'attachment, own taxonomy'        => array( 'scf_attachment_tax', 'attachment_7', array( 9 ) ),
+			'post, users only'                => array( 'scf_user_tax', 7, array( 3 ) ),
+			'post, comments only'             => array( 'scf_comment_tax', 7, array( 3 ) ),
+			'post, comments and users'        => array( 'scf_comment_user_tax', 7, array( 3 ) ),
 		);
 	}
 }

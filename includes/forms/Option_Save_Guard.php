@@ -101,7 +101,8 @@ trait Option_Save_Guard {
 			return true;
 		}
 
-		if ( current_user_can( 'manage_options' ) ) {
+		// Means manage_options, or manage_network_options on multisite, where core also requires it to save any option.
+		if ( current_user_can( 'setup_network' ) ) {
 			return true;
 		}
 

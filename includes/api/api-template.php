@@ -1244,27 +1244,59 @@ function scf_escape_shortcode_in_untrusted_block( $block_content, $block ) {
 		return $block_content;
 	}
 
-	$untrusted_blocks = array(
-		'core/latest-comments',
-		'core/comments',
-		'core/comment-template',
-		'core/post-comments',
-		'core/query-title',
-		'core/rss',
-		'core/breadcrumbs',
-	);
+	$block_name = $block['blockName'];
+	$bindings   = $block['attrs']['metadata']['bindings'] ?? array();
+	$is_bound   = is_array( $bindings ) && array_diff( array_column( $bindings, 'source' ), array( 'core/pattern-overrides' ) );
 
-	// Legacy widgets that list posts, comments, terms or feed items. Text and Custom HTML widgets hold the author's own content.
-	$listing_widgets = array( 'recent-posts', 'recent-comments', 'tag_cloud', 'rss', 'categories', 'archives' );
-	$is_listing      = 'core/legacy-widget' === $block['blockName'] && in_array( $block['attrs']['idBase'] ?? '', $listing_widgets, true );
-
-	if ( ! $is_listing && ! in_array( $block['blockName'], $untrusted_blocks, true ) ) {
-		return $block_content;
+	if ( 'core/legacy-widget' === $block_name ) {
+		// Legacy widgets that list posts, comments, terms or feed items. Text and Custom HTML widgets hold the author's own content.
+		$listing_widgets = array( 'recent-posts', 'recent-comments', 'tag_cloud', 'rss', 'categories', 'archives' );
+		$is_untrusted    = in_array( $block['attrs']['idBase'] ?? '', $listing_widgets, true );
+	} elseif ( in_array( $block_name, array( 'core/comments', 'core/comment-template' ), true ) ) {
+		$is_untrusted = true;
+	} else {
+		// A core block saved without content prints text from elsewhere, such as a post title. The listed ones print content written by the site's authors.
+		$author_blocks = array( 'core/block', 'core/footnotes', 'core/navigation', 'core/pattern', 'core/template-part' );
+		$is_empty      = empty( $block['innerBlocks'] ) && '' === trim( $block['innerHTML'] ?? '' );
+		$is_untrusted  = $is_empty && 0 === strpos( $block_name, 'core/' ) && ! in_array( $block_name, $author_blocks, true );
 	}
 
-	return str_replace( '[acf', '&#91;acf', $block_content );
+	return $is_bound || $is_untrusted ? scf_escape_shortcodes_from_outside_block( $block_content, $block ) : $block_content;
 }
 add_filter( 'render_block', 'scf_escape_shortcode_in_untrusted_block', PHP_INT_MAX, 2 );
+
+/**
+ * Escapes the [acf] shortcodes in a block's output, except the ones its author wrote in the block.
+ *
+ * @since SCF 6.9.14
+ *
+ * @param string $html The block output.
+ * @param array  $own  What the author wrote: the parsed block, or its attributes and inner content.
+ * @return string
+ */
+function scf_escape_shortcodes_from_outside_block( $html, $own ) {
+	if ( false === strpos( $html, '[acf' ) ) {
+		return $html;
+	}
+
+	$own_text = '';
+	array_walk_recursive(
+		$own,
+		static function ( $value ) use ( &$own_text ) {
+			$own_text .= is_string( $value ) ? $value . "\n" : '';
+		}
+	);
+
+	// The lookahead also checks a tag that starts inside another one, such as `[acf [acf field="x"]`.
+	return (string) preg_replace_callback(
+		'/\[(?=(acf(?![\w-])[^\]]*\]?))/',
+		static function ( $matches ) use ( $own_text ) {
+			$is_own = ']' === substr( $matches[1], -1 ) && false !== strpos( $own_text, '[' . $matches[1] );
+			return $is_own ? '[' : '&#91;';
+		},
+		$html
+	);
+}
 
 /**
  * Checks whether a User field's value should be reduced to user IDs before it is

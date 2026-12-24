@@ -98,6 +98,23 @@ class Test_ACF_Field_Icon_Picker extends Abstract_ACF_Field_Test {
 	}
 
 	/**
+	 * Test format_value treats a stored string as an empty icon.
+	 */
+	public function test_format_value_with_string_value() {
+		$field = $this->get_field( array( 'return_format' => 'string' ) );
+		$this->assertNull( $this->field_instance->format_value( 'old text value', $this->post_id, $field ) );
+
+		$field = $this->get_field( array( 'return_format' => 'array' ) );
+		$this->assertSame(
+			array(
+				'type'  => null,
+				'value' => null,
+			),
+			$this->field_instance->format_value( 'old text value', $this->post_id, $field )
+		);
+	}
+
+	/**
 	 * Test format_value_for_rest returns icon data.
 	 */
 	public function test_format_value_for_rest() {

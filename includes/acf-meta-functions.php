@@ -37,7 +37,7 @@ function scf_is_protected_user_meta_key( $meta_key, $user_id = 0 ) {
 function _scf_is_protected_user_meta_name( $key ) {
 	global $wpdb;
 
-	if ( in_array( $key, array( 'session_tokens', '_application_passwords' ), true ) ) {
+	if ( in_array( $key, array( 'session_tokens', '_application_passwords', '_new_email' ), true ) ) {
 		return true;
 	}
 

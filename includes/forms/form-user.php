@@ -339,33 +339,51 @@ if ( ! class_exists( 'ACF_Form_User' ) ) :
 		 */
 		private function restrict_save_input( $user_id ) {
 			if ( current_action() === 'user_register' ) {
-				$view       = $this->is_add_user_request() ? 'add' : 'register';
-				$render_ids = array( 'user_0/' . $view );
-				$screen     = array(
-					'user_id'   => 'new',
-					'user_form' => $view,
-				);
-
-				// Extensions such as ACF Extended render the admin Add User form's fields for the `user_0` post ID.
-				if ( 'add' === $view ) {
-					$render_ids[] = 'user_0';
-				}
+				$args = $this->get_new_user_save_args( $this->is_add_user_request() ? 'add' : 'register', $user_id );
 			} else {
-				$render_ids = array( 'user_' . $user_id );
-				$screen     = array(
-					'user_id'   => $user_id,
-					'user_form' => 'edit',
+				$args = array(
+					'context'    => 'user',
+					'post_id'    => 'user_' . $user_id,
+					'render_ids' => array( 'user_' . $user_id ),
+					'screen'     => array(
+						'user_id'   => $user_id,
+						'user_form' => 'edit',
+					),
+					'filter_arg' => $user_id,
 				);
 			}
 
-			acf_restrict_save_input(
-				array(
-					'context'    => 'user',
-					'post_id'    => 'user_' . $user_id,
-					'render_ids' => $render_ids,
-					'screen'     => $screen,
-					'filter_arg' => $user_id,
-				)
+			acf_restrict_save_input( $args );
+		}
+
+		/**
+		 * Returns the acf_restrict_save_input() args for a user created with the register or Add User form.
+		 *
+		 * The two forms are rendered and matched separately.
+		 *
+		 * @since SCF 6.9.14
+		 *
+		 * @param string  $view    The form: `register` or `add`.
+		 * @param integer $user_id The new user's ID, or 0 before the user is created.
+		 * @return array
+		 */
+		public function get_new_user_save_args( string $view, int $user_id = 0 ): array {
+			$render_ids = array( 'user_0/' . $view );
+
+			// Extensions such as ACF Extended render the admin Add User form's fields for the `user_0` post ID.
+			if ( 'add' === $view ) {
+				$render_ids[] = 'user_0';
+			}
+
+			return array(
+				'context'    => 'user',
+				'post_id'    => 'user_' . $user_id,
+				'render_ids' => $render_ids,
+				'screen'     => array(
+					'user_id'   => 'new',
+					'user_form' => $view,
+				),
+				'filter_arg' => $user_id,
 			);
 		}
 
@@ -387,6 +405,7 @@ if ( ! class_exists( 'ACF_Form_User' ) ) :
 		 *
 		 * @date    12/7/19
 		 * @since   ACF 5.8.1
+		 * @since   SCF 6.9.14 Only validates the fields the register form accepts.
 		 *
 		 * @param   WP_Error $errors               A WP_Error object containing any errors encountered during registration.
 		 * @param   string   $sanitized_user_login User's username after it has been sanitized.
@@ -394,6 +413,9 @@ if ( ! class_exists( 'ACF_Form_User' ) ) :
 		 * @return  WP_Error
 		 */
 		function filter_registration_errors( $errors, $sanitized_user_login, $user_email ) {
+			// Anyone can submit the register form, so only validate the fields it accepts.
+			acf_restrict_save_input( $this->get_new_user_save_args( 'register' ) );
+
 			if ( ! acf_validate_save_post() ) {
 				$acf_errors = acf_get_validation_errors();
 				foreach ( $acf_errors as $acf_error ) {

@@ -646,8 +646,8 @@ function _acf_get_allowed_save_keys( $submitted, $args ) {
 	 *
 	 * @param array                $keys    The allowed top-level keys.
 	 * @param integer|string|array $post_id The object being saved. The user or comment ID for the `user` and
-	 *                                      `comment` contexts, the options page settings for `options_page`;
-	 *                                      the ACF post ID otherwise.
+	 *                                      `comment` contexts (0 while a registration is validated), the options
+	 *                                      page settings for `options_page`; the ACF post ID otherwise.
 	 */
 	$filter_arg = null === $args['filter_arg'] ? $args['post_id'] : $args['filter_arg'];
 	$keys       = apply_filters( "acf/form/{$args['context']}/allowed_field_keys", array_merge( $verified, $located ), $filter_arg );

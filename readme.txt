@@ -51,6 +51,28 @@ This plugin builds upon and is a fork of the previous work done by the contribut
 
 
 == Changelog ==
+= 6.9.14 =
+*Release Date 24th December 2026*
+
+*Security*
+
+- The registration form only validates the fields it accepts. Fields added to it by hand need the `acf/form/user/allowed_field_keys` filter to be validated, as they already do to be saved.
+- Hardened how Taxonomy fields save and load terms for posts. If a taxonomy is registered only for users or comments, a field on a post still saves its value, but no longer assigns the terms to the post or loads them from it. Use a taxonomy registered for a post type instead.
+- Hardened how Google Map fields save and load their value. HTML in a map value is now filtered for every user, including administrators.
+- Hardened the editor preview of blocks that use inline editing.
+- Icon Picker fields only save a new Media Library icon if the user can read it, as File and Image fields do.
+- The `[acf]` shortcode no longer runs in text that a block takes from somewhere else, such as a post title, or a field value shown by an SCF block or a block binding. Shortcodes written in the content, in the fields of an SCF block or in a synced pattern still run.
+- Hardened how options pages with custom storage save on multisite. If a page would overwrite an option that SCF doesn't manage, a network administrator has to save it first. Site administrators can still save all other values.
+- Hardened options pages stored in user meta on multisite. Only users who can edit that user can open the page.
+- Hardened how SCF's scripts load their translated texts.
+
+*Fixes*
+
+- The settings tabs in the admin screens and in the Icon Picker field work again. Since 6.9.13, the settings of every tab showed at once.
+- Links and images in posts, front-end forms and comments keep their attributes on WordPress 7.2 when the user can't save unfiltered HTML.
+- Tabs in version 3 blocks keep the first click. Before, a click right after the fields opened could be lost.
+- Pages no longer break when an Icon Picker field holds a value in an unexpected format.
+
 = 6.9.13 =
 *Release Date 22nd December 2026*
 
