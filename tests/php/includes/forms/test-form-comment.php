@@ -162,7 +162,7 @@ class Test_Form_Comment extends BaseTestCase {
 		$_POST['_acf_screen'] = 'comment';
 		$_POST['_acf_nonce']  = wp_create_nonce( 'comment' );
 		$_POST['acf']         = array(
-			'field_test' => '<script>alert("xss")</script><p>Safe content</p>',
+			'field_test' => wp_slash( '<script>alert("xss")</script><p title="Hi there">C:\new</p>' ),
 		);
 
 		// The comment has no field groups, so allow the submitted key explicitly.
@@ -186,6 +186,8 @@ class Test_Form_Comment extends BaseTestCase {
 		// Verify ACF data was sanitized (script tags should be removed).
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput -- Test intentionally reads raw $_POST to verify sanitization.
 		$this->assertStringNotContainsString( '<script>', $_POST['acf']['field_test'], 'Script tags should be sanitized' );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput -- As above.
+		$this->assertStringContainsString( wp_slash( '<p title="Hi there">C:\new</p>' ), $_POST['acf']['field_test'], 'Allowed HTML should stay slashed and keep its attributes' );
 
 		// Cleanup.
 		remove_filter( 'acf/form/comment/allowed_field_keys', $allow_field_test );

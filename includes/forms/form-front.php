@@ -626,7 +626,7 @@ if ( ! class_exists( 'acf_form_front' ) ) :
 
 			// Run kses on all $_POST data.
 			if ( $form['kses'] && isset( $_POST['acf'] ) ) {
-				$_POST['acf'] = acf_kses_post_deep( $_POST['acf'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.NonceVerification.Missing -- Unslashed downstream by update handlers; nonce verified above.
+				$_POST['acf'] = wp_slash( acf_kses_post_deep( wp_unslash( $_POST['acf'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified above.
 			}
 
 			// Validate data and show errors.
