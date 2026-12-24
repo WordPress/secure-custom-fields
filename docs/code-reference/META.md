@@ -558,18 +558,6 @@ This file tracks code elements that need documentation.
 - `scf/bidirectional/allow_target`
 - `scf/upload/generate_previews`
 
-## src/Settings_Page/Settings_Page.php
-
-Settings page tabs, sections and fields. The "Features" tab is removed when `acf/settings/show_settings` returns false.
-
-### Hooks
-
-- `acf/fields/google_map/api`
-- `acf/settings/show_settings`
-- `acf/settings_page/general/{$section}/fields`
-- `acf/settings_page/general/sections`
-- `acf/settings_page/tabs`
-
 ## upgrades.php
 
 ### Hooks

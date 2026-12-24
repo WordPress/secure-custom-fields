@@ -235,6 +235,15 @@ block prints on behalf of visitors or remote feeds is searched for shortcodes as
 * @param array  $block         The parsed block.
 * @return string
 
+## `scf_escape_shortcodes_from_outside_block()`
+
+Escapes the [acf] shortcodes in a block's output, except the ones its author wrote in the block.
+
+* @since SCF 6.9.14
+* @param string $html The block output.
+* @param array  $own  What the author wrote: the parsed block, or its attributes and inner content.
+* @return string
+
 ## `acf_bindings_should_reduce_user_data()`
 
 Checks whether a User field's value should be reduced to user IDs before it is

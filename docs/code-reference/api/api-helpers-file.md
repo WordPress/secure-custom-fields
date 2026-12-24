@@ -631,13 +631,21 @@ as back-references written by bidirectional sync, aren't checked.
 ## `_acf_field_has_relational_fields()`
 
 The internal ACF function to return whether a field is, or contains, a Relationship, Post Object,
-Page Link, File, Image or Gallery field, at any depth inside Repeater, Group, Clone and Flexible Content
-fields.
+Page Link, File, Image, Gallery or Icon Picker field, at any depth inside Repeater, Group, Clone and
+Flexible Content fields.
 
 * @since ACF 6.8.11
 * @since SCF 6.9.11 Also matches File, Image and Gallery fields.
 * @param array $field The field array.
 * @return boolean
+
+## `_scf_get_ids_in_stored_value()`
+
+Returns the post IDs in a relational field's stored value.
+
+* @since SCF 6.9.14
+* @param mixed $value The stored value.
+* @return array
 
 ## `_acf_get_stored_post_ids_snapshot()`
 
