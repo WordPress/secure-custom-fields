@@ -237,6 +237,42 @@ class Test_ACF_Field_Radio extends Abstract_ACF_Field_Test {
 	}
 
 	/**
+	 * Test update_value with save_other_choice does not warn for a JSON/local field without an ID.
+	 */
+	public function test_update_value_save_other_choice_handles_json_field_without_id() {
+		$field       = $this->get_field(
+			array(
+				'other_choice'      => 1,
+				'save_other_choice' => 1,
+			)
+		);
+		$field['ID'] = 0;
+		acf_get_store( 'fields' )->set( $field['key'], $field )->alias( $field['key'], $field['name'] );
+
+		$result = $this->field_instance->update_value( 'custom_json_value', $this->post_id, $field );
+
+		$this->assertSame( 'custom_json_value', $result, 'The submitted value should still be returned' );
+	}
+
+	/**
+	 * Test update_value with save_other_choice does not warn when the field has no ID or key.
+	 */
+	public function test_update_value_save_other_choice_handles_missing_field_identifier() {
+		$field        = $this->get_field(
+			array(
+				'other_choice'      => 1,
+				'save_other_choice' => 1,
+			)
+		);
+		$field['ID']  = 0;
+		$field['key'] = '';
+
+		$result = $this->field_instance->update_value( 'custom_value', $this->post_id, $field );
+
+		$this->assertSame( 'custom_value', $result, 'The submitted value should still be returned' );
+	}
+
+	/**
 	 * Test format_value with unknown choice returns value.
 	 */
 	public function test_format_value_unknown_choice() {
