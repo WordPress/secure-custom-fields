@@ -110,7 +110,13 @@
 
 		// try k2
 		if ( k2 ) {
-			string = string[ k2 ] || '';
+			// only read own keys, so an unknown k1 can't expose String.prototype methods
+			string =
+				string &&
+				typeof string === 'object' &&
+				Object.prototype.hasOwnProperty.call( string, k2 )
+					? string[ k2 ] || ''
+					: '';
 		}
 
 		// return
@@ -207,7 +213,7 @@
 		}
 
 		// get keys
-		keys = String( key ).split( '.' );
+		var keys = String( key ).split( '.' );
 
 		// acf.isget
 		for ( var i = 0; i < keys.length; i++ ) {
@@ -257,25 +263,29 @@
 	};
 
 	_acf.add_action = function ( action, callback, priority, context ) {
+		// copy, as strict mode does not link arguments to the named parameters
+		var args = acf.arrayArgs( arguments );
+
 		// handle multiple actions
 		var actions = action.split( ' ' );
 		var length = actions.length;
 		if ( length > 1 ) {
 			for ( var i = 0; i < length; i++ ) {
-				action = actions[ i ];
-				_acf.add_action.apply( this, arguments );
+				args[ 0 ] = actions[ i ];
+				_acf.add_action.apply( this, args );
 			}
 			return this;
 		}
 
 		// single
-		var callback = compatibleCallback( callback );
-		return acf.addAction.apply( this, arguments );
+		args[ 1 ] = compatibleCallback( callback );
+		return acf.addAction.apply( this, args );
 	};
 
 	_acf.add_filter = function ( action, callback, priority, context ) {
-		var callback = compatibleCallback( callback );
-		return acf.addFilter.apply( this, arguments );
+		var args = acf.arrayArgs( arguments );
+		args[ 1 ] = compatibleCallback( callback );
+		return acf.addFilter.apply( this, args );
 	};
 
 	/*
@@ -353,6 +363,8 @@
 
 			// event
 			var fn = function ( e ) {
+				var args = acf.arrayArgs( arguments );
+
 				// append $el to event object
 				e.$el = $( this );
 
@@ -367,7 +379,8 @@
 				}
 
 				// callback
-				model[ callback ].apply( model, arguments );
+				args[ 0 ] = e;
+				model[ callback ].apply( model, args );
 			};
 
 			// add event

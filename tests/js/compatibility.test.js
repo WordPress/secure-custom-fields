@@ -12,14 +12,7 @@
  * - add_action() multi-action registration and $field argument conversion
  */
 
-const fs = require( 'fs' );
-const path = require( 'path' );
 const { createJQueryStub } = require( './mocks/acf-jquery' );
-
-const compatibilitySource = fs.readFileSync(
-	path.resolve( __dirname, '../../assets/src/js/_acf-compatibility.js' ),
-	'utf8'
-);
 
 describe( 'SCF Compatibility Layer', () => {
 	let acf;
@@ -39,15 +32,11 @@ describe( 'SCF Compatibility Layer', () => {
 		window.acf.validation = {};
 		window.acf.screen = { check: jest.fn(), set: jest.fn() };
 
-		// The production webpack bundle executes this module in sloppy
-		// (non-strict) mode and the legacy code relies on it: maybe_get()
-		// assigns to an undeclared `keys` variable and add_action() relies
-		// on `arguments` aliasing its named parameters. babel-jest compiles
-		// required modules to strict mode which breaks both, so evaluate
-		// the raw source instead to match production semantics.
-		// The strict-mode fragility is tracked in #460.
-		// eslint-disable-next-line no-eval
-		( 0, eval )( compatibilitySource );
+		// Babel compiles required modules to strict mode, so this also guards
+		// against the layer depending on sloppy-mode semantics.
+		jest.isolateModules( () => {
+			require( '../../assets/src/js/_acf-compatibility.js' );
+		} );
 
 		acf = window.acf;
 
@@ -137,11 +126,8 @@ describe( 'SCF Compatibility Layer', () => {
 		it( 'should return an empty string for unknown keys', () => {
 			expect( acf._e( 'missing' ) ).toBe( '' );
 			expect( acf._e( 'missing', 'nope' ) ).toBe( '' );
-			// NOTE: documents current behavior — possible bug: when k1 is
-			// unknown, _e() indexes into the empty string, so a k2 naming a
-			// String.prototype method (e.g. 'sub') returns that function
-			// instead of ''. Tracked in #461.
-			expect( typeof acf._e( 'missing', 'sub' ) ).toBe( 'function' );
+			expect( acf._e( 'missing', 'sub' ) ).toBe( '' );
+			expect( acf._e( 'missing', 'length' ) ).toBe( '' );
 		} );
 	} );
 
@@ -261,6 +247,31 @@ describe( 'SCF Compatibility Layer', () => {
 
 			acf.doAction( 'custom_event', 'payload' );
 			expect( onReady ).toHaveBeenCalledWith( 'payload' );
+		} );
+
+		it( 'should pass the event returned by model.event to callbacks', () => {
+			let handler;
+			global.$ = global.jQuery = Object.assign(
+				jest.fn( () => ( {
+					on: ( event, fn ) => ( handler = fn ),
+				} ) ),
+				global.jQuery
+			);
+			jest.isolateModules( () => {
+				require( '../../assets/src/js/_acf-compatibility.js' );
+			} );
+
+			const replaced = { replaced: true };
+			const onClick = jest.fn();
+			acf.model.extend( {
+				events: { click: 'onClick' },
+				event: () => replaced,
+				onClick,
+			} );
+
+			handler( {}, 'extra' );
+
+			expect( onClick ).toHaveBeenCalledWith( replaced, 'extra' );
 		} );
 
 		it( 'get()/set() should read and write model properties', () => {
