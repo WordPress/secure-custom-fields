@@ -377,6 +377,7 @@ if ( ! class_exists( 'acf_field_icon_picker' ) ) :
 		 * Empties a new Media Library icon that the user can't read.
 		 *
 		 * @since SCF 6.9.14
+		 * @since SCF 6.9.14.1 Checks the value without slashes, as it's stored.
 		 *
 		 * @param mixed          $value   The value to save.
 		 * @param integer|string $post_id The post ID the value is saved to.
@@ -384,12 +385,15 @@ if ( ! class_exists( 'acf_field_icon_picker' ) ) :
 		 * @return mixed
 		 */
 		public function update_value( $value, $post_id, $field ) {
-			if ( ! is_array( $value ) || 'media_library' !== ( $value['type'] ?? '' ) || empty( $value['value'] ) ) {
+			// Values are unslashed when they're stored, so check the icon that will be stored.
+			$icon = wp_unslash( $value );
+
+			if ( ! is_array( $icon ) || 'media_library' !== ( $icon['type'] ?? '' ) || empty( $icon['value'] ) ) {
 				return $value;
 			}
 
 			// Same cast as format_value(), so the attachment checked is the one that is shown.
-			if ( acf_remove_disallowed_post_ids( intval( $value['value'] ), $post_id, $field ) ) {
+			if ( acf_remove_disallowed_post_ids( intval( $icon['value'] ), $post_id, $field ) ) {
 				return $value;
 			}
 

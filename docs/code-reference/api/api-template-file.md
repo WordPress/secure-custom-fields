@@ -235,6 +235,14 @@ block prints on behalf of visitors or remote feeds is searched for shortcodes as
 * @param array  $block         The parsed block.
 * @return string
 
+## `scf_get_legacy_widget_settings()`
+
+Returns the settings of the widget that a Legacy Widget block renders.
+
+* @since SCF 6.9.14.1
+* @param array $attrs The block attributes.
+* @return mixed The settings, serialized if the block stores them itself.
+
 ## `scf_escape_shortcodes_from_outside_block()`
 
 Escapes the [acf] shortcodes in a block's output, except the ones its author wrote in the block.
@@ -243,6 +251,14 @@ Escapes the [acf] shortcodes in a block's output, except the ones its author wro
 * @param string $html The block output.
 * @param array  $own  What the author wrote: the parsed block, or its attributes and inner content.
 * @return string
+
+## `scf_escape_shortcodes_in_embed()`
+
+Shows the shortcodes in the title or HTML of an embed as text.
+
+* @since SCF 6.9.14.1
+* @param string|false $html The embed.
+* @return string|false
 
 ## `acf_bindings_should_reduce_user_data()`
 

@@ -108,7 +108,10 @@ if ( ! class_exists( 'acf_field_relationship' ) ) :
 				die();
 			}
 
-			acf_send_ajax_results( $this->get_ajax_query( $_POST ) );
+			// Query the field the nonce was checked for.
+			$options = array_merge( $_POST, array( 'field_key' => acf_request_arg( 'field_key', '' ) ) );
+
+			acf_send_ajax_results( $this->get_ajax_query( $options ) );
 		}
 
 		/**

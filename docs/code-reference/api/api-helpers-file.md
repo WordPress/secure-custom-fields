@@ -631,7 +631,7 @@ as back-references written by bidirectional sync, aren't checked.
 ## `_acf_field_has_relational_fields()`
 
 The internal ACF function to return whether a field is, or contains, a Relationship, Post Object,
-Page Link, File, Image, Gallery or Icon Picker field, at any depth inside Repeater, Group, Clone and
+Page Link, File, Image, Gallery, Icon Picker or User field, at any depth inside Repeater, Group, Clone and
 Flexible Content fields.
 
 * @since ACF 6.8.11
@@ -644,7 +644,9 @@ Flexible Content fields.
 Returns the post IDs in a relational field's stored value.
 
 * @since SCF 6.9.14
+* @since SCF 6.9.14.1 Added the `$field` parameter.
 * @param mixed $value The stored value.
+* @param array $field The field the value belongs to.
 * @return array
 
 ## `_acf_get_stored_post_ids_snapshot()`
@@ -698,8 +700,9 @@ request in a batch), which updates fields without firing `acf/save_post`.
 Removes newly selected post IDs that the current user isn't allowed to add to a relational field.
 
 * Only runs while ACF is saving submitted values. A new ID must belong to an existing post that the
-current user can read. IDs already stored in the field, in any Repeater or Flexible Content row, are
-kept, so a selection the user can't read isn't lost when they save.
+current user can read or, for User fields, to a user with one of the field's roles. IDs already stored
+in the field, in any Repeater or Flexible Content row, are kept, so a selection the user can't read
+isn't lost when they save.
 * Stored values are matched by field key. A value stored under a different key, such as by a field that
 was later recreated or imported with a new key, isn't matched, so a user who can't read its posts drops
 them when they save it.

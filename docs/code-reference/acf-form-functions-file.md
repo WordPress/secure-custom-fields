@@ -58,6 +58,34 @@ REST API. Unless the context is trusted, those values are permission checked.
 * @param callable $callback The callback that saves the values.
 * @return mixed The callback's return value.
 
+## `scf_current_user_can_save_shortcodes()`
+
+Checks whether the current user may save shortcodes that run when the text is displayed.
+
+* Users who can edit posts, or posts of the given type, can already use shortcodes in the content they write.
+* @since SCF 6.9.14.1
+* @param string|false $post_type The type of the post being saved, or false when saving another object.
+* @return boolean
+
+## `scf_disable_shortcodes()`
+
+Turns the shortcodes in a submitted text into plain text that looks the same, and its blocks into HTML.
+
+* Shortcodes and blocks that the saved text already had are kept, so a user who can't write them can still edit a text
+that has them.
+* @since SCF 6.9.14.1
+* @param string $text  The submitted text, slashed.
+* @param mixed  $saved The value it replaces, unslashed.
+* @return string The text, slashed.
+
+## `scf_remove_word_joiners()`
+
+Leaves the character that disables a shortcode out of the URLs that WordPress makes from titles.
+
+* @since SCF 6.9.14.1
+* @param string $title The title.
+* @return string
+
 ## `_acf_do_save_post()`
 
 _acf_do_save_post

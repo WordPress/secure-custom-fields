@@ -256,6 +256,17 @@ Renders the block HTML.
 * @param array    $context    The block context array.
 * @return void|string
 
+## `_scf_set_block_field_references()`
+
+Points the values of a block to the block's own fields.
+
+* Block data comes from the post content, so its `_name` references may not match the block's fields.
+* @since SCF 6.9.14.1
+@internal
+* @param array $meta  The block's values and references.
+* @param array $block The block.
+* @return array
+
 ## `_acf_get_block_reader()`
 
 The internal ACF function to return the user whose read access is checked for an ACF Block's
@@ -424,6 +435,15 @@ Ensure a block ID always has a block_ prefix for post meta internals.
 * @since ACF 6.0.0
 * @param string $block_id A possibly non-prefixed block ID.
 * @return string A prefixed block ID.
+
+## `_scf_clear_block_values()`
+
+Removes the cached field values of a block.
+
+* @since SCF 6.9.14.1
+@internal
+* @param string $block_id The block ID, with its prefix.
+* @return void
 
 ## `acf_serialize_block_attributes()`
 

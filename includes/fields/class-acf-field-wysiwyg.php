@@ -211,10 +211,14 @@ if ( ! class_exists( 'acf_field_wysiwyg' ) ) :
 				$field['media_upload'] = 0;
 			}
 
-			// The Visual editor turns its own placeholders back into markup when it saves, so a value that holds one only gets the Text editor.
-			if ( is_string( $field['value'] ) && preg_match( '/mce:protected|data-(?:mce-|wp-preserve|wp-media|wpview-)/i', html_entity_decode( $field['value'], ENT_QUOTES | ENT_HTML5 ) ) ) {
-				$default_editor = 'html';
-				$show_tabs      = false;
+			// The Visual editor turns its own placeholders back into markup when it saves, so a value that may hold one only gets the Text editor.
+			if ( is_string( $field['value'] ) ) {
+				$value = preg_replace( '/[^ -~]+/', '', $field['value'] . html_entity_decode( $field['value'], ENT_QUOTES | ENT_HTML5 ) );
+
+				if ( preg_match( '/mce:protected|data-(?:mce-|wp-preserve|wp-media|wpview-)|<!--(?! |more)[^<>%]*%|\[\/?(?:wp_)?caption[^<>[]*>/i', $value ) ) {
+					$default_editor = 'html';
+					$show_tabs      = false;
+				}
 			}
 
 			// mode
@@ -381,6 +385,45 @@ if ( ! class_exists( 'acf_field_wysiwyg' ) ) :
 				)
 			);
 		}
+
+		/**
+		 * Disables the shortcodes in a submitted value when the user can't edit posts.
+		 *
+		 * Shortcodes that the saved value or the field's default value already had are kept.
+		 * Values saved by code with update_field(), or from a trusted context (see acf_is_trusted_save_context()),
+		 * are not changed.
+		 *
+		 * @since SCF 6.9.14.1
+		 *
+		 * @param mixed          $value   The value to save.
+		 * @param integer|string $post_id The post ID the value is saved to.
+		 * @param array          $field   The field array.
+		 * @return mixed
+		 */
+		public function update_value( $value, $post_id, $field ) {
+			if ( ! is_string( $value ) || ! acf_get_data( 'acf_saving_submitted_values' ) ) {
+				return $value;
+			}
+
+			$object    = acf_decode_post_id( $post_id );
+			$parent_id = 'post' === $object['type'] ? wp_is_post_revision( $object['id'] ) : false;
+			$post_type = 'post' === $object['type'] ? get_post_type( $parent_id ? $parent_id : $object['id'] ) : false;
+
+			if ( scf_current_user_can_save_shortcodes( $post_type ) ) {
+				return $value;
+			}
+
+			$saved = acf_get_metadata_by_field( $post_id, $field );
+			if ( null === $saved ) {
+				$saved = $field['default_value'] ?? '';
+			} elseif ( acf_get_metadata_by_field( $post_id, $field, true ) !== $field['key'] ) {
+				// Another field with the same name saved it.
+				$saved = '';
+			}
+
+			return scf_disable_shortcodes( $value, $saved );
+		}
+
 		/**
 		 * This filter is applied to the $value after it is loaded from the db, and before it is returned to the template
 		 *
