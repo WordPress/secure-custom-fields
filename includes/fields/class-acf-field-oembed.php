@@ -142,7 +142,8 @@ if ( ! class_exists( 'acf_field_oembed' ) ) :
 				die();
 			}
 
-			wp_send_json( $this->get_ajax_query( $_POST ) );
+			// Query the field the nonce was checked for.
+			wp_send_json( $this->get_ajax_query( array_merge( $_POST, $args ) ) );
 		}
 
 		/**

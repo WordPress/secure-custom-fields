@@ -119,8 +119,8 @@ if ( ! class_exists( 'acf_field_page_link' ) ) :
 				$is_search = true;
 			}
 
-			// load field
-			$field = acf_get_field( $options['field_key'] );
+			// Load the field the nonce was checked for.
+			$field = acf_get_field( acf_request_arg( 'field_key', '' ) );
 			if ( ! $field ) {
 				die();
 			}

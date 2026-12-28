@@ -277,12 +277,15 @@ if ( ! class_exists( 'ACF_Field_User' ) ) :
 			// Clean value into an array of IDs.
 			$user_ids = array_map( 'intval', acf_array( $value ) );
 
+			$args = array( 'include' => $user_ids );
+
+			// Blocks keep their values in the post content, so check the field's roles here.
+			if ( ! empty( $field['role'] ) && 0 === strpos( (string) $post_id, 'block_' ) ) {
+				$args['role__in'] = acf_array( $field['role'] );
+			}
+
 			// Find users in database (ensures all results are real).
-			$users = acf_get_users(
-				array(
-					'include' => $user_ids,
-				)
-			);
+			$users = acf_get_users( $args );
 
 			// Bail early if no users found.
 			if ( ! $users ) {
@@ -359,6 +362,10 @@ if ( ! class_exists( 'ACF_Field_User' ) ) :
 				// Parse single value for id.
 			} else {
 				$value = acf_idval( $value );
+			}
+
+			if ( ! empty( $field['role'] ) && ! current_user_can( 'list_users' ) ) {
+				$value = acf_remove_disallowed_post_ids( $value, $post_id, $field );
 			}
 
 			acf_update_bidirectional_values( acf_get_array( $value ), $post_id, $field, 'user' );

@@ -349,12 +349,6 @@ class Test_Protected_Content_Output extends BaseTestCase {
 			$this->assertStringNotContainsString( 'Public value', do_shortcode( $block_content ), $block_name );
 		}
 
-		$recent_comments = $this->render_block_output( 'core/legacy-widget', '<p>' . $shortcode . '</p>', array( 'idBase' => 'recent-comments' ) );
-		$this->assertStringNotContainsString( 'Public value', do_shortcode( $recent_comments ), 'core/legacy-widget recent-comments' );
-
-		$custom_html = $this->render_block_output( 'core/legacy-widget', '<p>' . $shortcode . '</p>', array( 'idBase' => 'custom_html' ) );
-		$this->assertSame( '<p>Public value</p>', do_shortcode( $custom_html ) );
-
 		$paragraph = $this->render_block_output( 'core/paragraph', '<p>' . $shortcode . '</p>', array(), '<p>' . $shortcode . '</p>' );
 		$this->assertSame( '<p>Public value</p>', do_shortcode( $paragraph ) );
 

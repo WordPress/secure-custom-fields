@@ -51,6 +51,22 @@ This plugin builds upon and is a fork of the previous work done by the contribut
 
 
 == Changelog ==
+= 6.9.14.1 =
+*Release Date 28th December 2026*
+
+*Security*
+
+- User fields limited to some roles only save new users with one of those roles, unless the person saving can list users. Users already saved in the field are kept.
+- User fields limited to some roles leave out users without those roles when a block shows them, including users who lost the role after they were picked.
+- Blocks always use the settings of their own fields and sub fields to show their values. Cloned fields in blocks that save to post meta, and cloned sub fields that a template reads by their full name, are now formatted too.
+- Blocks with the same ID no longer share their field values.
+- Shortcodes in WYSIWYG fields and in the title and post content of `acf_form()` are saved as plain text when the person saving can't edit posts, and new blocks are saved as HTML. Shortcodes and blocks that were already in the saved text are kept if they don't change. Values saved with `update_field()`, WP-CLI or cron don't change.
+- Shortcodes in the title or HTML of an embed are shown as text.
+- The `[acf]` shortcode no longer runs in text that a Legacy Widget block takes from somewhere else. Shortcodes written in the widget's settings still run.
+- Hardened the WYSIWYG field's editor. More values open only in the Text editor.
+- Hardened how Icon Picker fields save Media Library icons.
+- Hardened the search requests of Page Link, Post Object, Relationship, Taxonomy, Select and oEmbed fields.
+
 = 6.9.14 =
 *Release Date 24th December 2026*
 
@@ -249,6 +265,9 @@ This plugin builds upon and is a fork of the previous work done by the contribut
 For 6.9.8 and earlier, see [changelog.txt](https://github.com/WordPress/secure-custom-fields/blob/trunk/changelog.txt).
 
 == Upgrade Notice ==
+
+= 6.9.14.1 =
+Security: hardens User, WYSIWYG, Icon Picker and relational fields, blocks, embeds, front-end forms, and the `[acf]` shortcode in Legacy Widget blocks.
 
 = 6.9.14 =
 Security: hardens several fields, the `[acf]` shortcode, the block editor preview, the registration form and options pages on multisite. It also fixes the settings tabs in the admin screens.
