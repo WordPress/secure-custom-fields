@@ -137,7 +137,7 @@ if ( ! class_exists( 'SCF_Field_Manager' ) ) :
 		 * @return array|false The updated field or false on failure.
 		 */
 		public function update_post( $field ) {
-			return acf_update_field( $field );
+			return acf_update_field( wp_slash( $field ) );
 		}
 
 		/**
@@ -199,7 +199,7 @@ if ( ! class_exists( 'SCF_Field_Manager' ) ) :
 		public function import_post( $field ) {
 			$filters = acf_disable_filters();
 			$field   = acf_validate_field( $field );
-			$field   = acf_update_field( $field );
+			$field   = acf_update_field( wp_slash( $field ) );
 			acf_enable_filters( $filters );
 
 			/** This action is documented in includes/acf-field-group-functions.php */

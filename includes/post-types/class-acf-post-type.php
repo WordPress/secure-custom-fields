@@ -956,7 +956,7 @@ if ( ! class_exists( 'ACF_Post_Type' ) ) {
 					$acf_args        = $this->prepare_post_for_import( $acf_args );
 					$acf_args['ID']  = $existing_post_type['ID'];
 					$acf_args['key'] = $existing_post_type['key'];
-					return $this->update_post( $acf_args );
+					return $this->update_post( wp_slash( $acf_args ) );
 				}
 			}
 

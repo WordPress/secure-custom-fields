@@ -839,7 +839,7 @@ if ( ! class_exists( 'ACF_Taxonomy' ) ) {
 					$acf_args        = $this->prepare_post_for_import( $acf_args );
 					$acf_args['ID']  = $existing_taxonomy['ID'];
 					$acf_args['key'] = $existing_taxonomy['key'];
-					return $this->update_post( $acf_args );
+					return $this->update_post( wp_slash( $acf_args ) );
 				}
 			}
 
