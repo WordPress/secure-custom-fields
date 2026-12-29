@@ -158,7 +158,7 @@ class REST_Save {
 		acf_set_data( 'acf_saving_submitted_values', true );
 
 		try {
-			acf_update_values( $values, $revision_id );
+			acf_update_values( wp_slash( $values ), $revision_id );
 		} finally {
 			acf_set_data( 'acf_saving_submitted_values', $was_saving_submitted );
 			_acf_clear_stored_post_ids_snapshot( $revision_id );
@@ -216,7 +216,8 @@ class REST_Save {
 
 		// Save individual meta keys to the post.
 		// Fires acf/save_post action, runs all ACF processing hooks.
-		acf_save_post( $post->ID, $values );
+		// Like $_POST, the values have to be slashed.
+		acf_save_post( $post->ID, wp_slash( $values ) );
 
 		// Store values for save_revision_meta(), which fires later
 		// via _wp_put_post_revision (after wp_after_insert_post creates

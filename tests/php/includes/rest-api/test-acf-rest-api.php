@@ -1771,6 +1771,106 @@ class Test_ACF_Rest_Api extends BaseTestCase {
 	}
 
 	/**
+	 * Backslashes are kept when saving through either REST transport.
+	 *
+	 * @dataProvider backslash_transport_provider
+	 *
+	 * @param string $transport The REST transport, 'acf' or 'datastore'.
+	 * @param string $role      The role of the user saving the post.
+	 */
+	public function test_rest_save_keeps_backslashes( $transport, $role ) {
+		$suffix = "backslashes_{$transport}_{$role}";
+		acf_add_local_field_group(
+			array(
+				'key'          => "group_test_rest_security_{$suffix}",
+				'title'        => 'Backslashes',
+				'fields'       => array(
+					array(
+						'key'   => "field_{$suffix}_text",
+						'name'  => "{$suffix}_text",
+						'label' => 'Text',
+						'type'  => 'text',
+					),
+					array(
+						'key'        => "field_{$suffix}_rows",
+						'name'       => "{$suffix}_rows",
+						'label'      => 'Rows',
+						'type'       => 'repeater',
+						'sub_fields' => array(
+							array(
+								'key'   => "field_{$suffix}_path",
+								'name'  => 'path',
+								'label' => 'Path',
+								'type'  => 'text',
+							),
+						),
+					),
+				),
+				'location'     => $this->test_field_group['location'],
+				'show_in_rest' => true,
+				'active'       => true,
+			)
+		);
+		$user = wp_insert_user(
+			array(
+				'user_login' => $suffix,
+				'user_pass'  => 'password',
+				'user_email' => "{$suffix}@example.com",
+				'role'       => $role,
+			)
+		);
+		wp_set_current_user( $user );
+		$post  = wp_insert_post(
+			array(
+				'post_title'  => 'Backslashes',
+				'post_status' => 'draft',
+				'post_author' => $user,
+			)
+		);
+		$value = 'C:\new\folder "quoted" \d+';
+
+		// WorDBless removes slashes twice when it adds metadata, but only once when it updates it.
+		foreach ( array( '_acf', "{$suffix}_text", "{$suffix}_rows", "{$suffix}_rows_0_path" ) as $meta_key ) {
+			add_post_meta( $post, $meta_key, 'before' );
+		}
+
+		if ( 'datastore' === $transport ) {
+			$this->enable_datastore_rest();
+			$values = array(
+				"field_{$suffix}_text" => $value,
+				"field_{$suffix}_rows" => array( array( "field_{$suffix}_path" => $value ) ),
+			);
+			$body   = array( 'meta' => array( '_acf' => wp_json_encode( $values ) ) );
+		} else {
+			$body = array(
+				'acf' => array(
+					"{$suffix}_text" => $value,
+					"{$suffix}_rows" => array( array( 'path' => $value ) ),
+				),
+			);
+		}
+		$response = $this->dispatch_post_update( $post, $body );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $value, get_post_meta( $post, "{$suffix}_text", true ) );
+		$this->assertSame( $value, get_post_meta( $post, "{$suffix}_rows_0_path", true ) );
+	}
+
+	/**
+	 * Provides the REST transports, for users with and without the unfiltered_html capability.
+	 *
+	 * @return array
+	 */
+	public function backslash_transport_provider() {
+		return array(
+			'acf property, administrator' => array( 'acf', 'administrator' ),
+			'acf property, contributor'   => array( 'acf', 'contributor' ),
+			'datastore, administrator'    => array( 'datastore', 'administrator' ),
+			'datastore, contributor'      => array( 'datastore', 'contributor' ),
+		);
+	}
+
+	/**
 	 * Bidirectional targets the user can't edit are not linked through either REST transport.
 	 */
 	public function test_unauthorized_bidirectional_targets_are_not_linked_through_both_transports() {

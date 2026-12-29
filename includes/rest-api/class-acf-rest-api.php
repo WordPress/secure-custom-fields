@@ -671,7 +671,8 @@ class ACF_Rest_Api {
 			_acf_save_submitted_values(
 				function () use ( $updates, $post_id ) {
 					foreach ( $updates as list( $value, $field ) ) {
-						acf_update_value( $value, $post_id, $field );
+						// Values from the request body are unslashed, and saving metadata removes slashes.
+						acf_update_value( wp_slash( $value ), $post_id, $field );
 					}
 				}
 			);
