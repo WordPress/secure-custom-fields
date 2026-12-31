@@ -199,6 +199,32 @@ class Test_Form_Front_Authorization extends BaseTestCase {
 	}
 
 	/**
+	 * A submitted value keeps its HTML attributes and backslashes.
+	 *
+	 * @return void
+	 */
+	public function test_anonymous_submission_keeps_html_attributes_and_backslashes(): void {
+		$field_key = 'field_front_kses_slashes';
+		$value     = '<a href="https://example.org/page" title="Hi there">this</a> <img alt="A cat" src="https://example.org/a.png"> C:\new "quoted"';
+
+		$this->register_text_field( $field_key, 'front_kses_slashes' );
+
+		$request = $this->render_request(
+			array(
+				'post_id'  => 'options',
+				'fields'   => array( $field_key ),
+				'honeypot' => false,
+				'return'   => '',
+			)
+		);
+		$this->submit_request( $request, wp_slash( array( $field_key => $value ) ) );
+
+		$this->assertSame( $value, get_option( 'options_front_kses_slashes' ) );
+		delete_option( 'options_front_kses_slashes' );
+		delete_option( '_options_front_kses_slashes' );
+	}
+
+	/**
 	 * An anonymous front-end form cannot overwrite protected options, even when
 	 * a matching field reference already exists.
 	 *

@@ -26,7 +26,7 @@ $browse_fields_tabs = $browse_fields_tabs + acf_get_field_categories_i18n();
 					);
 
 					printf(
-						'<div class="acf-field-types-tab" data-category="%s"></div>',
+						'<div class="acf-field-types-tab" scf-field data-category="%s"></div>',
 						esc_attr( $name )
 					);
 				}

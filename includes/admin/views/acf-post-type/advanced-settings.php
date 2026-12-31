@@ -20,7 +20,7 @@ foreach ( acf_get_combined_post_type_settings_tabs() as $tab_key => $tab_label )
 
 	$wrapper_class = str_replace( '_', '-', $tab_key );
 
-	echo '<div class="acf-post-type-advanced-settings acf-post-type-' . esc_attr( $wrapper_class ) . '-settings">';
+	echo '<div class="acf-post-type-advanced-settings acf-post-type-' . esc_attr( $wrapper_class ) . '-settings" scf-field>';
 
 	switch ( $tab_key ) {
 		case 'general':

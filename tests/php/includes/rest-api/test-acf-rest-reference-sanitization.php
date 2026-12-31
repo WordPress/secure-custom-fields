@@ -557,7 +557,7 @@ class Test_ACF_REST_Reference_Sanitization extends BaseTestCase {
 	 * Light formatting is left alone for fields other than Image and File.
 	 */
 	public function test_light_format_is_not_changed() {
-		foreach ( array( 'relationship', 'post_object', 'gallery', 'icon_picker', 'group', 'repeater', 'flexible_content' ) as $type ) {
+		foreach ( array( 'relationship', 'post_object', 'gallery', 'icon_picker', 'link', 'group', 'repeater', 'flexible_content' ) as $type ) {
 			$this->assertSame( 'light value', acf_rest_apply_reference_sanitizer( 'light value', $this->public_id, $this->field( $type ), $this->draft_id, 'light' ), $type );
 		}
 	}
@@ -604,6 +604,146 @@ class Test_ACF_REST_Reference_Sanitization extends BaseTestCase {
 	}
 
 	// =========================================================================
+	// Link fields
+	// =========================================================================
+
+	/**
+	 * A legacy Link post ID the visitor can't read is reduced to the ID in standard REST formatting,
+	 * and in the `_source` output.
+	 */
+	public function test_link_reduces_unreadable_legacy_post_id() {
+		$field = $this->link_field();
+
+		foreach ( array( $this->private_id, $this->draft_id ) as $post_id ) {
+			$this->assertSame( $post_id, acf_format_value_for_rest( (string) $post_id, $this->public_id, $field, 'standard' ) );
+			acf_get_store( 'values' )->reset();
+			$this->assertSame( $post_id, scf_rest_format_standard_value( (string) $post_id, $this->public_id, $field ) );
+			acf_get_store( 'values' )->reset();
+		}
+	}
+
+	/**
+	 * Links the visitor can read, and links typed in with a URL, keep their standard format.
+	 */
+	public function test_link_keeps_readable_and_typed_in_links() {
+		$field = $this->link_field();
+
+		$expanded = array(
+			'title'  => 'Reference publish',
+			'url'    => get_permalink( $this->public_id ),
+			'target' => '',
+		);
+		$this->assertSame( $expanded, acf_format_value_for_rest( (string) $this->public_id, $this->public_id, $field, 'standard' ) );
+		acf_get_store( 'values' )->reset();
+		$this->assertSame( $expanded, scf_rest_format_standard_value( (string) $this->public_id, $this->public_id, $field ) );
+		acf_get_store( 'values' )->reset();
+
+		// A title that looks like a post ID isn't one.
+		$link = array(
+			'title'  => (string) $this->private_id,
+			'url'    => 'https://example.com/',
+			'target' => '_blank',
+		);
+		$this->assertSame( $link, acf_format_value_for_rest( $link, $this->public_id, $field, 'standard' ) );
+		acf_get_store( 'values' )->reset();
+		$this->assertSame( $link, scf_rest_format_standard_value( $link, $this->public_id, $field ) );
+	}
+
+	/**
+	 * Users who can read the post a legacy Link ID names keep the expanded link.
+	 */
+	public function test_link_keeps_legacy_post_id_for_users_who_can_read_it() {
+		$this->set_role( 'editor' );
+
+		$this->assertSame(
+			array(
+				'title'  => 'Private: Reference private',
+				'url'    => get_permalink( $this->private_id ),
+				'target' => '',
+			),
+			scf_rest_format_standard_value( (string) $this->private_id, $this->public_id, $this->link_field() )
+		);
+	}
+
+	// =========================================================================
+	// Page Link fields
+	// =========================================================================
+
+	/**
+	 * A Page Link to a post the visitor can't read is reduced to the ID in standard REST formatting,
+	 * and in the `_source` output.
+	 */
+	public function test_page_link_reduces_unreadable_post() {
+		$field = $this->page_link_field();
+
+		foreach ( array( $this->private_id, $this->draft_id ) as $post_id ) {
+			$this->assertSame( $post_id, acf_format_value_for_rest( (string) $post_id, $this->public_id, $field, 'standard' ) );
+			acf_get_store( 'values' )->reset();
+			$this->assertSame( $post_id, scf_rest_format_standard_value( (string) $post_id, $this->public_id, $field ) );
+			acf_get_store( 'values' )->reset();
+		}
+	}
+
+	/**
+	 * A multiple Page Link with a post the visitor can't read is reduced to the IDs and archive URLs
+	 * `acf_format=light` returns.
+	 */
+	public function test_page_link_multiple_values_are_all_or_nothing() {
+		$field   = $this->page_link_field( array( 'multiple' => 1 ) );
+		$archive = 'https://example.org/archive/';
+		$value   = array( $archive, (string) $this->private_id, (string) $this->public_id );
+
+		$this->assertSame( array( $archive, $this->private_id, $this->public_id ), acf_format_value_for_rest( $value, $this->public_id, $field, 'standard' ) );
+		acf_get_store( 'values' )->reset();
+		$this->assertSame( array( $archive, $this->private_id, $this->public_id ), scf_rest_format_standard_value( $value, $this->public_id, $field ) );
+	}
+
+	/**
+	 * Page Links to posts the visitor can read, and archive URLs, keep their standard format.
+	 */
+	public function test_page_link_keeps_readable_posts_and_archive_urls() {
+		$field   = $this->page_link_field( array( 'multiple' => 1 ) );
+		$archive = 'https://example.org/archive/';
+
+		$this->assertSame(
+			array( $archive, get_permalink( $this->public_id ) ),
+			acf_format_value_for_rest( array( $archive, (string) $this->public_id ), $this->public_id, $field, 'standard' )
+		);
+		acf_get_store( 'values' )->reset();
+		$this->assertSame(
+			get_permalink( $this->public_id ),
+			scf_rest_format_standard_value( (string) $this->public_id, $this->public_id, $this->page_link_field() )
+		);
+		acf_get_store( 'values' )->reset();
+		$this->assertSame( $archive, scf_rest_format_standard_value( $archive, $this->public_id, $this->page_link_field() ) );
+	}
+
+	/**
+	 * IDs of posts that no longer exist don't reduce a Page Link, as there's nothing to hide.
+	 */
+	public function test_page_link_skips_deleted_posts() {
+		$deleted = $this->create_post( 'publish' );
+		wp_delete_post( $deleted, true );
+
+		$this->assertSame(
+			array( get_permalink( $this->public_id ) ),
+			scf_rest_format_standard_value( array( (string) $this->public_id, (string) $deleted ), $this->public_id, $this->page_link_field( array( 'multiple' => 1 ) ) )
+		);
+	}
+
+	/**
+	 * Users who can read the linked post keep its permalink.
+	 */
+	public function test_page_link_keeps_post_for_users_who_can_read_it() {
+		$this->set_role( 'editor' );
+
+		$this->assertSame(
+			get_permalink( $this->private_id ),
+			scf_rest_format_standard_value( (string) $this->private_id, $this->public_id, $this->page_link_field() )
+		);
+	}
+
+	// =========================================================================
 	// Helpers
 	// =========================================================================
 
@@ -619,6 +759,57 @@ class Test_ACF_REST_Reference_Sanitization extends BaseTestCase {
 			'name'  => 'test_' . $type,
 			'_name' => 'test_' . $type,
 			'type'  => $type,
+		);
+	}
+
+	/**
+	 * Builds a Link field array, registering the Link field type if needed.
+	 *
+	 * @return array
+	 */
+	private function link_field() {
+		if ( ! class_exists( 'acf_field_link' ) ) {
+			acf_include( 'includes/fields/class-acf-field-link.php' );
+		} elseif ( ! has_filter( 'acf/format_value/type=link' ) ) {
+			acf_register_field_type( 'acf_field_link' );
+		}
+
+		return array_merge( $this->field( 'link' ), array( 'return_format' => 'array' ) );
+	}
+
+	/**
+	 * Builds a Page Link field array that allows archives, registering the Page Link field type if needed.
+	 *
+	 * @param array $settings Extra field settings.
+	 * @return array
+	 */
+	private function page_link_field( $settings = array() ) {
+		if ( ! class_exists( 'acf_field_page_link' ) ) {
+			acf_include( 'includes/fields/class-acf-field-page_link.php' );
+		} elseif ( ! has_filter( 'acf/format_value/type=page_link' ) ) {
+			acf_register_field_type( 'acf_field_page_link' );
+		}
+
+		// WorDBless doesn't run queries, so load the posts the field asks for directly.
+		$this->add_test_filter(
+			'posts_pre_query',
+			function ( $posts, $query ) {
+				$ids = $query->get( 'post__in' );
+
+				return $ids ? array_values( array_filter( array_map( 'get_post', $ids ) ) ) : $posts;
+			},
+			10,
+			2
+		);
+
+		return array_merge(
+			$this->field( 'page_link' ),
+			array(
+				'post_type'      => array(),
+				'allow_archives' => 1,
+				'multiple'       => 0,
+			),
+			$settings
 		);
 	}
 

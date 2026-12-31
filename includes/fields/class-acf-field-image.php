@@ -533,9 +533,9 @@ if ( ! class_exists( 'acf_field_image' ) ) :
 				$output_format = \SCF\AI\GEO\Schema::get_default_output_format( $this->name, $property );
 			}
 
-			// Get the attachment ID.
+			// Get the attachment ID. Media the visitor can't read is left out, as in the REST API.
 			$attachment_id = is_array( $value ) ? ( $value['ID'] ?? 0 ) : (int) $value;
-			if ( ! $attachment_id ) {
+			if ( ! $attachment_id || ! acf_current_user_can_read_post( $attachment_id, $field ) ) {
 				return null;
 			}
 

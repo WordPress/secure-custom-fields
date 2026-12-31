@@ -108,7 +108,10 @@ if ( ! class_exists( 'acf_field_relationship' ) ) :
 				die();
 			}
 
-			acf_send_ajax_results( $this->get_ajax_query( $_POST ) );
+			// Query the field the nonce was checked for.
+			$options = array_merge( $_POST, array( 'field_key' => acf_request_arg( 'field_key', '' ) ) );
+
+			acf_send_ajax_results( $this->get_ajax_query( $options ) );
 		}
 
 		/**
@@ -941,7 +944,7 @@ if ( ! class_exists( 'acf_field_relationship' ) ) :
 		 * @return mixed
 		 */
 		public function format_value_for_jsonld( $value, $post_id, $field ) {
-			$value = acf_format_numerics( $value );
+			$value = scf_remove_unreadable_jsonld_post_ids( acf_format_numerics( $value ), $field );
 
 			if ( ! $value ) {
 				return $value;

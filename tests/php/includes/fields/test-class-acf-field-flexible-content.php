@@ -929,6 +929,35 @@ class Test_ACF_Field_Flexible_Content extends Abstract_ACF_Field_Test {
 	}
 
 	/**
+	 * Test load_value drops disabled layouts in a block preview when the block data contains quotes.
+	 */
+	public function test_load_value_drops_disabled_layouts_in_block_preview_with_quotes() {
+		register_block_type( 'acf/flex-preview', array( 'acf_block_version' => 2 ) );
+		set_current_screen( 'post' );
+
+		$_REQUEST = wp_slash(
+			array(
+				'action' => 'acf/ajax/fetch-block',
+				'query'  => array( 'preview' => 'true' ),
+				'block'  => wp_json_encode(
+					array(
+						'name' => 'acf/flex-preview',
+						'data' => array( 'text' => 'Say "hi"' ),
+					)
+				),
+			)
+		);
+
+		$field  = $this->store_value_with_disabled_layout();
+		$result = $this->field_instance->load_value( array( 'text_block', 'text_block' ), $this->post_id, $field );
+
+		$_REQUEST = array();
+		unregister_block_type( 'acf/flex-preview' );
+
+		$this->assertSame( array( 1 ), array_keys( $result ) );
+	}
+
+	/**
 	 * Test users who can manage widgets may see the disabled layouts of a widget, but not of other options.
 	 */
 	public function test_widget_layouts_follow_the_widget_capability() {

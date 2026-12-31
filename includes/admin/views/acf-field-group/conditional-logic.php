@@ -18,7 +18,7 @@ if ( empty( $field['conditional_logic'] ) ) {
 }
 
 ?>
-<div class="acf-field acf-field-true-false acf-field-setting-conditional_logic" data-type="true_false" data-name="conditional_logic">
+<div class="acf-field acf-field-true-false acf-field-setting-conditional_logic" scf-field data-type="true_false" data-name="conditional_logic">
 	<div class="acf-conditional-toggle">
 		<div class="acf-label">
 			<?php $acf_label_for = acf_idify( $field['prefix'] . '[conditional_logic]' ); ?>

@@ -57,6 +57,7 @@ expands a stored post/attachment ID into a full resource in
 caller's read permission for the referenced resource.
 
 * @since SCF 6.9.6
+* @since SCF 6.9.13 Added Link fields, which expand a legacy post ID, and Page Link fields.
 * @return string[]
 
 ## `acf_rest_sanitize_reference_sub_fields()`
@@ -77,7 +78,7 @@ its light-format shape.
 ## `acf_rest_sanitize_reference_data()`
 
 Reduces reference field data (Relationship, Post Object, Image, Gallery,
-File) to light-format IDs when the current user cannot read one or more of
+File, Link, Page Link) to light-format IDs when the current user cannot read one or more of
 the referenced resources.
 
 * Recurses into Group, Clone, Repeater, and Flexible Content containers so
@@ -189,7 +190,7 @@ Format a given field's value for output in the REST API.
 ## `acf_rest_apply_reference_sanitizer()`
 
 Reduces reference-field REST responses (Relationship, Post Object, Image,
-Gallery, File) to light-format IDs when the current caller cannot read one
+Gallery, File, Link, Page Link) to light-format IDs when the current caller cannot read one
 or more of the referenced resources. Hooked into
 `acf/rest/format_value_for_rest` so the sanitizer only runs for field types
 that can carry reference data (either directly or via containers).
