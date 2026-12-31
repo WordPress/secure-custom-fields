@@ -350,7 +350,7 @@ if ( ! class_exists( 'acf_field_flexible_content' ) ) :
 				$layout_prefix = "{$field['prefix']}[layouts][{$layout['key']}]";
 
 				?>
-		<div class="acf-field acf-field-setting-fc_layout" data-name="fc_layout" data-setting="flexible_content" data-layout-label="<?php echo esc_attr( $layout['label'] ); ?>" data-layout-name="<?php echo esc_attr( $layout['name'] ); ?>" data-id="<?php echo esc_attr( $layout['key'] ); ?>">
+		<div class="acf-field acf-field-setting-fc_layout" scf-field data-name="fc_layout" data-setting="flexible_content" data-layout-label="<?php echo esc_attr( $layout['label'] ); ?>" data-layout-name="<?php echo esc_attr( $layout['name'] ); ?>" data-id="<?php echo esc_attr( $layout['key'] ); ?>">
 			<div class="acf-label acf-field-settings-fc_head">
 				<div class="acf-fc_draggable">
 					<label class="acf-fc-layout-label reorder-layout"><?php esc_attr_e( 'Layout', 'secure-custom-fields' ); ?></label>
@@ -678,7 +678,7 @@ if ( ! class_exists( 'acf_field_flexible_content' ) ) :
 
 				// If we are dealing with a flexible content field inside a block.
 				if ( ! empty( $args['block'] ) ) {
-					$block_data = json_decode( wp_unslash( $args['block'] ), true );
+					$block_data = json_decode( $args['block'], true );
 
 					if ( JSON_ERROR_NONE === json_last_error() && is_array( $block_data ) && isset( $block_data['name'] ) ) {
 						$registry      = WP_Block_Type_Registry::get_instance();

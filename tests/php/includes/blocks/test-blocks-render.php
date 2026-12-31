@@ -210,7 +210,7 @@ class Test_Blocks_Render extends BaseTestCase {
 			echo "VAL[" . get_field( "render_text" ) . "]";
 			echo "PREVIEW[" . ( $is_preview ? 1 : 0 ) . "]";
 			echo "POST[" . (int) $post_id . "]";
-			echo "NAME[" . $block["name"] . "]";
+			echo "NAME(" . $block["name"] . ")";
 			'
 		);
 
@@ -246,7 +246,7 @@ class Test_Blocks_Render extends BaseTestCase {
 		$this->assertStringContainsString( 'VAL[Hello Render]', $html );
 		$this->assertStringContainsString( 'PREVIEW[0]', $html );
 		$this->assertStringContainsString( "POST[{$post_id}]", $html );
-		$this->assertStringContainsString( 'NAME[acf/render-tpl-block]', $html );
+		$this->assertStringContainsString( 'NAME(acf/render-tpl-block)', $html );
 	}
 
 	/**
@@ -404,6 +404,42 @@ class Test_Blocks_Render extends BaseTestCase {
 
 		$this->assertStringContainsString( '<div class="acf-innerblocks-container"><p>Inner content</p></div>', $html );
 		$this->assertStringNotContainsString( '<InnerBlocks', $html );
+	}
+
+	/**
+	 * Test that an [acf] shortcode in text a template prints is escaped, unless
+	 * the author wrote it in the block's own field or inner blocks.
+	 */
+	public function test_render_escapes_shortcodes_from_outside_the_block() {
+		$template = $this->make_template( '<p><?php the_field( "own_text" ); ?></p><p>[acf field="visitor" post_id="user_1"]</p><InnerBlocks />' );
+
+		foreach ( array( 2, 3 ) as $version ) {
+			$name = "shortcode-block-v{$version}";
+			$this->register_block(
+				array(
+					'name'              => $name,
+					'title'             => 'Shortcode Block',
+					'acf_block_version' => $version,
+					'render_template'   => $template,
+				)
+			);
+			$this->register_block_field_group( "acf/$name", "shortcode_v{$version}", 'own_text' );
+
+			$attributes = array(
+				'id'   => "block_shortcode_v{$version}",
+				'name' => "acf/$name",
+				'data' => array(
+					'own_text'  => '[acf field="own"]',
+					'_own_text' => "field_blocks_render_shortcode_v{$version}",
+				),
+			);
+
+			$html = acf_rendered_block( $attributes, '<p>[acf field="inner"]</p>', false, 0 );
+
+			$this->assertStringContainsString( '<p>[acf field="own"]</p>', $html, "v$version" );
+			$this->assertStringContainsString( '<p>[acf field="inner"]</p>', $html, "v$version" );
+			$this->assertStringContainsString( '<p>&#91;acf field="visitor" post_id="user_1"]</p>', $html, "v$version" );
+		}
 	}
 
 	/**

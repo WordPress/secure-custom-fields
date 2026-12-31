@@ -517,6 +517,7 @@
 		actions: {
 			prepare: 'render',
 			append: 'render',
+			remount: 'render',
 			unload: 'onUnload',
 			show: 'render',
 			invalid_field: 'onInvalidField',

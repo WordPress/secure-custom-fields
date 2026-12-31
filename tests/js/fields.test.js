@@ -185,7 +185,9 @@ describe( 'Fields Manager', () => {
 			global.acf.findFields( { parent: mockParent } );
 
 			// Should search for .acf-field within the parent
-			expect( mockParent.find ).toHaveBeenCalledWith( '.acf-field' );
+			expect( mockParent.find ).toHaveBeenCalledWith(
+				'.acf-field[scf-field]'
+			);
 		} );
 
 		it( 'should exclude sub-fields when excludeSubFields is true', () => {
@@ -210,7 +212,9 @@ describe( 'Fields Manager', () => {
 			global.acf.findFields( { sibling: mockSibling } );
 
 			// Should search for .acf-field siblings
-			expect( mockSibling.siblings ).toHaveBeenCalledWith( '.acf-field' );
+			expect( mockSibling.siblings ).toHaveBeenCalledWith(
+				'.acf-field[scf-field]'
+			);
 		} );
 
 		it( 'should limit results when limit is set', () => {
@@ -403,5 +407,107 @@ describe( 'Fields Manager', () => {
 
 			expect( registeredActions ).toContain( 'duplicate' );
 		} );
+	} );
+} );
+
+describe( 'Fields SCF rendered', () => {
+	/**
+	 * Just enough jQuery over the jsdom DOM for _acf-fields.js.
+	 *
+	 * @param {string|Element|Element[]} input Selector or elements.
+	 * @return {Object} Wrapped elements.
+	 */
+	function $( input ) {
+		const wrapped = Object.create( $.prototype );
+		wrapped.els =
+			typeof input === 'string'
+				? [ ...document.querySelectorAll( input ) ]
+				: [].concat( input );
+		wrapped.length = wrapped.els.length;
+		return wrapped;
+	}
+	$.prototype = {
+		find( selector ) {
+			return $(
+				this.els.flatMap( ( el ) => [
+					...el.querySelectorAll( selector ),
+				] )
+			);
+		},
+		filter( selector ) {
+			return $( this.els.filter( ( el ) => el.matches( selector ) ) );
+		},
+		not( selector ) {
+			return $( this.els.filter( ( el ) => ! el.matches( selector ) ) );
+		},
+		slice( start, end ) {
+			return $( this.els.slice( start, end ) );
+		},
+		each( callback ) {
+			this.els.forEach( ( el, i ) => callback.call( el, i, el ) );
+			return this;
+		},
+		data() {},
+	};
+
+	const keys = ( $fields ) =>
+		$fields.els.map( ( el ) =>
+			el.hasAttribute( 'scf-field' ) ? el.dataset.key : 'fake'
+		);
+
+	beforeEach( () => {
+		global.jQuery = $;
+		global.acf = {
+			Model: class {},
+			addAction: jest.fn(),
+			applyFilters: ( name, value ) => value,
+			parseArgs: ( args, defaults ) => ( { ...defaults, ...args } ),
+			newField: jest.fn( ( $field ) => ( { $el: $field } ) ),
+		};
+		jest.isolateModules( () => {
+			require( '../../assets/src/js/_acf-fields.js' );
+		} );
+
+		// A fake field from post content, and one left open around real fields.
+		document.body.innerHTML = `
+			<div class="acf-field" data-key="field_real">Fake</div>
+			<div class="acf-field" data-key="field_open">
+				<div class="acf-field" scf-field data-key="field_real"></div>
+				<div class="acf-field" scf-field data-key="field_other"></div>
+			</div>`;
+	} );
+
+	afterEach( () => {
+		delete global.jQuery;
+		delete global.acf;
+		document.body.innerHTML = '';
+	} );
+
+	it( 'finds only fields SCF rendered, also inside a fake field', () => {
+		expect( keys( global.acf.findFields() ) ).toEqual( [
+			'field_real',
+			'field_other',
+		] );
+	} );
+
+	it( 'finds the rendered field by key when a fake field has it too', () => {
+		expect( keys( global.acf.findField( 'field_real' ) ) ).toEqual( [
+			'field_real',
+		] );
+	} );
+
+	it( 'creates field models only for fields SCF rendered', () => {
+		const fields = global.acf.getFields( $( '.acf-field' ) );
+
+		expect( fields.map( ( field ) => keys( field.$el )[ 0 ] ) ).toEqual( [
+			'field_real',
+			'field_other',
+		] );
+	} );
+
+	it( 'creates no field model for a fake field', () => {
+		const field = global.acf.getField( $( '[data-key="field_open"]' ) );
+
+		expect( field.$el.length ).toBe( 0 );
 	} );
 } );

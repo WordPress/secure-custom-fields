@@ -2240,8 +2240,8 @@ function _acf_is_checking_submitted_post_ids() {
 
 /**
  * The internal ACF function to return whether a field is, or contains, a Relationship, Post Object,
- * Page Link, File, Image or Gallery field, at any depth inside Repeater, Group, Clone and Flexible Content
- * fields.
+ * Page Link, File, Image, Gallery, Icon Picker or User field, at any depth inside Repeater, Group, Clone and
+ * Flexible Content fields.
  *
  * @since ACF 6.8.11
  * @since SCF 6.9.11 Also matches File, Image and Gallery fields.
@@ -2258,7 +2258,7 @@ function _acf_field_has_relational_fields( $field ) {
 		return $cache[ $key ];
 	}
 
-	$has_relational = in_array( $field['type'] ?? '', array( 'relationship', 'post_object', 'page_link', 'file', 'image', 'gallery' ), true );
+	$has_relational = in_array( $field['type'] ?? '', array( 'relationship', 'post_object', 'page_link', 'file', 'image', 'gallery', 'icon_picker', 'user' ), true );
 	$children       = acf_get_array( $field['sub_fields'] ?? array() );
 
 	foreach ( acf_get_array( $field['layouts'] ?? array() ) as $layout ) {
@@ -2278,6 +2278,27 @@ function _acf_field_has_relational_fields( $field ) {
 	}
 
 	return $has_relational;
+}
+
+/**
+ * Returns the post IDs in a relational field's stored value.
+ *
+ * @since SCF 6.9.14
+ * @since SCF 6.9.14.1 Added the `$field` parameter.
+ *
+ * @param mixed $value The stored value.
+ * @param array $field The field the value belongs to.
+ * @return array
+ */
+function _scf_get_ids_in_stored_value( $value, $field ) {
+	$value = acf_get_array( acf_maybe_unserialize( $value ) );
+
+	// Icon Picker fields only store an attachment ID for Media Library icons. Same cast as format_value().
+	if ( 'icon_picker' === $field['type'] ) {
+		return 'media_library' === ( $value['type'] ?? '' ) ? array( intval( $value['value'] ?? 0 ) ) : array();
+	}
+
+	return array_filter( $value, 'is_numeric' );
 }
 
 /**
@@ -2324,17 +2345,15 @@ function _acf_get_stored_post_ids_snapshot( $post_id ) {
 
 			if ( ! isset( $relational[ $field_key ] ) ) {
 				$field                    = acf_get_field( $field_key );
-				$relational[ $field_key ] = $field && in_array( $field['type'], array( 'relationship', 'post_object', 'page_link', 'file', 'image', 'gallery' ), true );
+				$relational[ $field_key ] = $field && in_array( $field['type'], array( 'relationship', 'post_object', 'page_link', 'file', 'image', 'gallery', 'icon_picker', 'user' ), true );
 			}
 
 			if ( ! $relational[ $field_key ] ) {
 				continue;
 			}
 
-			foreach ( acf_get_array( acf_maybe_unserialize( $value ) ) as $id ) {
-				if ( is_numeric( $id ) ) {
-					$snapshot['ids'][ $field_key ][ (string) $id ] = true;
-				}
+			foreach ( _scf_get_ids_in_stored_value( $value, acf_get_field( $field_key ) ) as $id ) {
+				$snapshot['ids'][ $field_key ][ (string) $id ] = true;
 			}
 		}
 
@@ -2415,8 +2434,9 @@ add_filter( 'rest_request_after_callbacks', '_acf_clear_rest_stored_post_ids_sna
  * Removes newly selected post IDs that the current user isn't allowed to add to a relational field.
  *
  * Only runs while ACF is saving submitted values. A new ID must belong to an existing post that the
- * current user can read. IDs already stored in the field, in any Repeater or Flexible Content row, are
- * kept, so a selection the user can't read isn't lost when they save.
+ * current user can read or, for User fields, to a user with one of the field's roles. IDs already stored
+ * in the field, in any Repeater or Flexible Content row, are kept, so a selection the user can't read
+ * isn't lost when they save.
  *
  * Stored values are matched by field key. A value stored under a different key, such as by a field that
  * was later recreated or imported with a new key, isn't matched, so a user who can't read its posts drops
@@ -2446,8 +2466,8 @@ function acf_remove_disallowed_post_ids( $value, $post_id, $field ) {
 	// Values saved without a field key reference, such as by an import, can only be found by name. This reads
 	// the stored value directly, before this field is updated, so `acf/load_value` filters can't add to it.
 	if ( ! isset( $snapshot['names'][ $field['name'] ] ) ) {
-		$legacy_ids = acf_get_array( acf_get_metadata_by_field( _acf_get_stored_values_post_id( $post_id ), $field ) );
-		$stored_ids = $stored_ids + array_fill_keys( array_map( 'strval', array_filter( $legacy_ids, 'is_numeric' ) ), true );
+		$legacy_ids = _scf_get_ids_in_stored_value( acf_get_metadata_by_field( _acf_get_stored_values_post_id( $post_id ), $field ), $field );
+		$stored_ids = $stored_ids + array_fill_keys( array_map( 'strval', $legacy_ids ), true );
 	}
 
 	$is_allowed = function ( $id ) use ( $stored_ids, $field ) {
@@ -2465,6 +2485,11 @@ function acf_remove_disallowed_post_ids( $value, $post_id, $field ) {
 		// Only check new post IDs. Existing selections are kept.
 		if ( isset( $stored_ids[ (string) $id ] ) ) {
 			return true;
+		}
+
+		if ( 'user' === $field['type'] ) {
+			$user = get_userdata( (int) $id );
+			return $user && array_intersect( $user->roles, acf_array( $field['role'] ) );
 		}
 
 		return acf_current_user_can_read_post( (int) $id, $field );
@@ -2627,6 +2652,58 @@ function acf_remove_unreadable_formatted_post_ids( $value, $post_id, $field ) {
 	$value = array_filter( $value, $is_readable );
 
 	return acf_is_sequential_array( $value ) ? array_values( $value ) : $value;
+}
+
+/**
+ * Removes posts the current user can't read from a relational field's value before it's output as JSON-LD.
+ *
+ * JSON-LD is printed on public pages, so unlike `acf_remove_unreadable_formatted_post_ids()` this always
+ * applies, like the REST API's checks. Values that aren't post IDs, such as Page Link URLs, are kept.
+ *
+ * @since SCF 6.9.13
+ *
+ * @param mixed $value The value: an ID, or an array of IDs (and Page Link URLs).
+ * @param array $field The field array.
+ * @return mixed The value without posts that can't be read, or null if a single post can't be read.
+ */
+function scf_remove_unreadable_jsonld_post_ids( $value, $field ) {
+	$is_readable = function ( $id ) use ( $field ) {
+		return ! is_numeric( $id ) || acf_current_user_can_read_post( (int) $id, $field );
+	};
+
+	if ( ! is_array( $value ) ) {
+		return $is_readable( $value ) ? $value : null;
+	}
+
+	return array_values( array_filter( $value, $is_readable ) );
+}
+
+/**
+ * Checks whether a Link or Page Link field's stored value links to a post the current user can't read.
+ *
+ * Only post IDs link to posts: the post ID a Link field stored in its old format, and Page Link post IDs.
+ * Links typed in with a URL and Page Link archive URLs don't, and IDs of posts that no longer exist are
+ * skipped, as they format to nothing.
+ *
+ * @since SCF 6.9.13
+ *
+ * @param mixed $value The stored value.
+ * @param array $field The field array.
+ * @return boolean
+ */
+function scf_links_unreadable_post( $value, $field ) {
+	$type = $field['type'] ?? '';
+	if ( ! in_array( $type, array( 'link', 'page_link' ), true ) ) {
+		return false;
+	}
+
+	foreach ( 'link' === $type ? array( $value ) : acf_get_array( $value ) as $id ) {
+		if ( is_numeric( $id ) && get_post( (int) $id ) && ! acf_current_user_can_read_post( (int) $id, $field ) ) {
+			return true;
+		}
+	}
+
+	return false;
 }
 
 function acf_order_by_search( $array, $search ) {

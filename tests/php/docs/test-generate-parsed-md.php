@@ -53,6 +53,20 @@ class Test_Generate_Parsed_MD extends BaseTestCase {
 	}
 
 	/**
+	 * A docblock above `$value = apply_filters( ... )` must reach the Filter page.
+	 */
+	public function test_filter_page_includes_descriptions() {
+		$this->temp_dir = sys_get_temp_dir() . '/scf-docs-output-' . uniqid();
+
+		$this->run_generator( $this->temp_dir );
+
+		$this->assertStringContainsString(
+			"## `acf/load_value`\n\nFilters the \$value after it has been loaded.",
+			file_get_contents( $this->temp_dir . '/hooks/filter.md' )
+		);
+	}
+
+	/**
 	 * Run the docs generator as a CLI script.
 	 *
 	 * @param string $output_dir Output directory argument.

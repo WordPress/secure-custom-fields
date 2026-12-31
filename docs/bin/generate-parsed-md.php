@@ -315,12 +315,18 @@ class DocGenerator {
 	/**
 	 * Extract WordPress hooks from an AST node.
 	 *
-	 * @param Node   $node      The AST node to check.
-	 * @param string $file_path The relative path to the file.
+	 * @param Node                        $node        The AST node to check.
+	 * @param string                      $file_path   The relative path to the file.
+	 * @param \PhpParser\Comment\Doc|null $doc_comment The docblock of the statement the node is in.
 	 * @return array Extracted hook documentation.
 	 */
-	private function extract_hooks( $node, $file_path ) {
+	private function extract_hooks( $node, $file_path, $doc_comment = null ) {
 		$hooks = array();
+
+		// In `$value = apply_filters( ... )` the docblock belongs to the statement, not to the call.
+		if ( $node instanceof Node\Stmt || $node->getDocComment() ) {
+			$doc_comment = $node->getDocComment();
+		}
 
 		if ( $node instanceof Node\Expr\FuncCall && $node->name instanceof Node\Name ) {
 			$function_name = $node->name->toString();
@@ -328,15 +334,7 @@ class DocGenerator {
 			if ( in_array( $function_name, $this->hook_functions, true ) ) {
 				if ( isset( $node->args[0] ) && $node->args[0]->value instanceof Node\Scalar\String_ ) {
 					$hook_name = $node->args[0]->value->value;
-					$doc       = '';
-					if ( $node->getAttribute( 'comments' ) ) {
-						foreach ( $node->getAttribute( 'comments' ) as $comment ) {
-							if ( $comment instanceof \PhpParser\Comment\Doc ) {
-								$doc = $this->format_doc_block( $comment );
-								break;
-							}
-						}
-					}
+					$doc       = $doc_comment ? $this->format_doc_block( $doc_comment ) : '';
 
 					if ( ! $doc ) {
 						$this->track_undocumented( $file_path, 'hook', $hook_name );
@@ -359,11 +357,11 @@ class DocGenerator {
 				if ( is_array( $sub_node ) ) {
 					foreach ( $sub_node as $sub_sub_node ) {
 						if ( $sub_sub_node instanceof Node ) {
-							$hooks = array_merge( $hooks, $this->extract_hooks( $sub_sub_node, $file_path ) );
+							$hooks = array_merge( $hooks, $this->extract_hooks( $sub_sub_node, $file_path, $doc_comment ) );
 						}
 					}
 				} else {
-					$hooks = array_merge( $hooks, $this->extract_hooks( $sub_node, $file_path ) );
+					$hooks = array_merge( $hooks, $this->extract_hooks( $sub_node, $file_path, $doc_comment ) );
 				}
 			}
 		}
@@ -524,12 +522,9 @@ class DocGenerator {
 			$file_path = $this->output_dir . '/hooks/' . $hook_file;
 			if ( file_exists( $file_path ) ) {
 				$content = file_get_contents( $file_path );
-				preg_match_all( '/^## `([^`]+)`/m', $content, $matches );
-				foreach ( $matches[1] as $hook_name ) {
-					if ( ! isset( $hook_counts[ $hook_name ] ) ) {
-						$hook_counts[ $hook_name ] = 0;
-					}
-					++$hook_counts[ $hook_name ];
+				preg_match_all( '/^## `([^`]+)`$(.*?)(?=^## |\z)/ms', $content, $matches, PREG_SET_ORDER );
+				foreach ( $matches as $match ) {
+					$hook_counts[ $match[1] ] = substr_count( $match[2], 'Defined in: ' );
 				}
 			}
 		}
@@ -543,7 +538,7 @@ class DocGenerator {
 		);
 
 		if ( ! empty( $duplicate_hooks ) ) {
-			$markdown .= "# Duplicate Hooks\n\n";
+			$markdown .= "## Duplicate Hooks\n\n";
 			arsort( $duplicate_hooks ); // Sort by count, highest first
 
 			foreach ( $duplicate_hooks as $hook => $count ) {
@@ -614,22 +609,22 @@ class DocGenerator {
 
 			// Save each hook type to its own file
 			foreach ( $grouped_hooks as $type => $hooks ) {
-				$hook_markdown = '# ' . ucfirst( str_replace( '_', ' ', $type ) ) . "\n\n";
+				$hook_markdown = '';
 				foreach ( $hooks as $hook ) {
 					$hook_markdown .= "## `{$hook['name']}`\n\n";
 					if ( ! empty( $hook['doc'] ) ) {
 						$hook_markdown .= "{$hook['doc']}\n\n";
 					}
 					// Add file reference
-					$hook_markdown .= '_Defined in: ' . str_replace( dirname( dirname( __DIR__ ) ) . '/includes/', '', $file->getRealPath() ) . "_\n\n";
+					$hook_markdown .= 'Defined in: `' . str_replace( dirname( dirname( __DIR__ ) ) . '/includes/', '', $file->getRealPath() ) . "`\n\n";
 				}
 
 				$hook_file = $hooks_dir . '/' . $type . '.md';
 
 				// Load existing content
-				$existing_content = file_exists( $hook_file ) ? file_get_contents( $hook_file ) . "\n" : '';
+				$existing_content = file_exists( $hook_file ) ? file_get_contents( $hook_file ) : '# ' . ucfirst( str_replace( '_', ' ', $type ) ) . "\n\n";
 
-				$hook_markdown = $existing_content . $hook_markdown;
+				file_put_contents( $hook_file, $existing_content . $hook_markdown );
 
 				// Track hook files for index generation
 				if ( ! isset( $this->files_by_directory['hooks'] ) ) {
@@ -653,11 +648,18 @@ class DocGenerator {
 					// Keep the title section (first section starting with # )
 					$title = array_shift( $sections );
 
+					// Merge hooks defined in more than one file under one heading.
+					$merged = array();
+					foreach ( $sections as $section ) {
+						list( $heading, $body ) = explode( "\n", $section, 2 );
+						$merged[ $heading ]     = ( $merged[ $heading ] ?? $heading . "\n" ) . $body;
+					}
+
 					// Sort the remaining sections
-					sort( $sections, SORT_STRING | SORT_FLAG_CASE );
+					ksort( $merged, SORT_STRING | SORT_FLAG_CASE );
 
 					// Combine and write back
-					file_put_contents( $file_path, $title . implode( '', $sections ) );
+					file_put_contents( $file_path, $title . implode( '', $merged ) );
 				}
 			}
 

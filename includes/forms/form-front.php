@@ -545,10 +545,12 @@ if ( ! class_exists( 'acf_form_front' ) ) :
 			// Always extract the special _post_title / _post_content fields from $_POST['acf'] so they
 			// cannot leak into acf_update_values() downstream, but only apply them to the post when the
 			// form was rendered with the corresponding option enabled (mirrors render_form()).
+			$submitted = array();
 			if ( isset( $_POST['acf']['_post_title'] ) ) {
 				$post_title = acf_extract_var( $_POST['acf'], '_post_title' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Sanitized by WP when saved; wp_insert_post / wp_update_post expect slashed input.
 				if ( ! empty( $form['post_title'] ) ) {
 					$save['post_title'] = $post_title;
+					$submitted[]        = 'title';
 				}
 			}
 
@@ -556,6 +558,7 @@ if ( ! class_exists( 'acf_form_front' ) ) :
 				$post_content = acf_extract_var( $_POST['acf'], '_post_content' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Sanitized by WP when saved; wp_insert_post / wp_update_post expect slashed input.
 				if ( ! empty( $form['post_content'] ) ) {
 					$save['post_content'] = $post_content;
+					$submitted[]          = 'content';
 				}
 			}
 			// phpcs:enable WordPress.Security.NonceVerification.Missing
@@ -570,6 +573,16 @@ if ( ! class_exists( 'acf_form_front' ) ) :
 				return $post_id;
 			}
 
+			$post_type = $save['ID'] ? get_post_type( $save['ID'] ) : ( $save['post_type'] ?? 'post' );
+			if ( scf_current_user_can_save_shortcodes( $post_type ) ) {
+				$submitted = array();
+			}
+			$filters = array();
+			foreach ( $submitted as $name ) {
+				$saved                          = $save['ID'] ? get_post_field( 'post_' . $name, $save['ID'], 'raw' ) : '';
+				$filters[ $name . '_save_pre' ] = $this->disable_shortcodes_on_save( $name . '_save_pre', $saved );
+			}
+
 			// save
 			if ( $save['ID'] ) {
 				wp_update_post( $save );
@@ -577,8 +590,34 @@ if ( ! class_exists( 'acf_form_front' ) ) :
 				$post_id = wp_insert_post( $save );
 			}
 
+			foreach ( $filters as $hook => $filter ) {
+				remove_filter( $hook, $filter, PHP_INT_MAX );
+			}
+
 			// return
 			return $post_id;
+		}
+
+		/**
+		 * Disables the shortcodes and blocks in the title or content of the next post to be saved, after WordPress
+		 * has filtered it.
+		 *
+		 * @since SCF 6.9.14.1
+		 *
+		 * @param string $hook  The filter for the title or the content.
+		 * @param string $saved The text it replaces.
+		 * @return callable The filter it adds.
+		 */
+		private function disable_shortcodes_on_save( $hook, $saved ) {
+			$disable = static function ( $text ) use ( &$disable, $hook, $saved ) {
+				// Only for this post, not for others that code saves in response.
+				remove_filter( $hook, $disable, PHP_INT_MAX );
+
+				return scf_disable_shortcodes( $text, $saved );
+			};
+			add_filter( $hook, $disable, PHP_INT_MAX );
+
+			return $disable;
 		}
 
 
@@ -626,7 +665,7 @@ if ( ! class_exists( 'acf_form_front' ) ) :
 
 			// Run kses on all $_POST data.
 			if ( $form['kses'] && isset( $_POST['acf'] ) ) {
-				$_POST['acf'] = acf_kses_post_deep( $_POST['acf'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.NonceVerification.Missing -- Unslashed downstream by update handlers; nonce verified above.
+				$_POST['acf'] = wp_slash( acf_kses_post_deep( wp_unslash( $_POST['acf'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified above.
 			}
 
 			// Validate data and show errors.

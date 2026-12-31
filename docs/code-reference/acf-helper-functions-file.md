@@ -255,6 +255,24 @@ Returns the current URL.
 * @since ACF 5.1.5
 * @return  string
 
+## `acf_normalize_kses_ampersands()`
+
+Encodes bare ampersands before a value goes through kses.
+
+* Since WordPress 7.2, kses reads "&section=" in text as the "&sect" entity and saves "&sect;ion=".
+Encoding bare ampersands first gives the same result as older WordPress versions.
+* @since 6.9.13
+* @param mixed $value The value. Non-strings are returned unchanged.
+* @return mixed
+
+## `acf_kses_post_deep()`
+
+Runs wp_kses_post() over a value recursively, keeping bare ampersands.
+
+* @since 6.9.13
+* @param mixed $data The data to sanitize.
+* @return mixed
+
 ## `acf_sanitize_request_args()`
 
 Sanitizes request arguments.

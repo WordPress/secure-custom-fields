@@ -631,13 +631,23 @@ as back-references written by bidirectional sync, aren't checked.
 ## `_acf_field_has_relational_fields()`
 
 The internal ACF function to return whether a field is, or contains, a Relationship, Post Object,
-Page Link, File, Image or Gallery field, at any depth inside Repeater, Group, Clone and Flexible Content
-fields.
+Page Link, File, Image, Gallery, Icon Picker or User field, at any depth inside Repeater, Group, Clone and
+Flexible Content fields.
 
 * @since ACF 6.8.11
 * @since SCF 6.9.11 Also matches File, Image and Gallery fields.
 * @param array $field The field array.
 * @return boolean
+
+## `_scf_get_ids_in_stored_value()`
+
+Returns the post IDs in a relational field's stored value.
+
+* @since SCF 6.9.14
+* @since SCF 6.9.14.1 Added the `$field` parameter.
+* @param mixed $value The stored value.
+* @param array $field The field the value belongs to.
+* @return array
 
 ## `_acf_get_stored_post_ids_snapshot()`
 
@@ -690,8 +700,9 @@ request in a batch), which updates fields without firing `acf/save_post`.
 Removes newly selected post IDs that the current user isn't allowed to add to a relational field.
 
 * Only runs while ACF is saving submitted values. A new ID must belong to an existing post that the
-current user can read. IDs already stored in the field, in any Repeater or Flexible Content row, are
-kept, so a selection the user can't read isn't lost when they save.
+current user can read or, for User fields, to a user with one of the field's roles. IDs already stored
+in the field, in any Repeater or Flexible Content row, are kept, so a selection the user can't read
+isn't lost when they save.
 * Stored values are matched by field key. A value stored under a different key, such as by a field that
 was later recreated or imported with a new key, isn't matched, so a user who can't read its posts drops
 them when they save it.
@@ -751,6 +762,29 @@ off.
 * @param integer|string $post_id The ACF post ID the value is formatted for.
 * @param array          $field   The field array.
 * @return mixed The value without posts that can't be read.
+
+## `scf_remove_unreadable_jsonld_post_ids()`
+
+Removes posts the current user can't read from a relational field's value before it's output as JSON-LD.
+
+* JSON-LD is printed on public pages, so unlike `acf_remove_unreadable_formatted_post_ids()` this always
+applies, like the REST API's checks. Values that aren't post IDs, such as Page Link URLs, are kept.
+* @since SCF 6.9.13
+* @param mixed $value The value: an ID, or an array of IDs (and Page Link URLs).
+* @param array $field The field array.
+* @return mixed The value without posts that can't be read, or null if a single post can't be read.
+
+## `scf_links_unreadable_post()`
+
+Checks whether a Link or Page Link field's stored value links to a post the current user can't read.
+
+* Only post IDs link to posts: the post ID a Link field stored in its old format, and Page Link post IDs.
+Links typed in with a URL and Page Link archive URLs don't, and IDs of posts that no longer exist are
+skipped, as they format to nothing.
+* @since SCF 6.9.13
+* @param mixed $value The stored value.
+* @param array $field The field array.
+* @return boolean
 
 ## `acf_get_pretty_user_roles()`
 

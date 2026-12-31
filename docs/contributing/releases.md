@@ -21,7 +21,7 @@ Using SVN for WordPress.org plugin releases is covered in more detail in <https:
 
 ## Changelog
 
-The changelog is maintained by hand. It is a section in `readme.txt`, not a separate `CHANGELOG.md` file, and there is no automated tool that generates it. A maintainer writes the entry for each new version before running the `prepare-release` script (see below). Entries group changes under category headings such as `*Security*`, `*Features*`, `*Fixes*`, and `*Enhancements*`. Use the categories that fit the release:
+The changelog is maintained by hand. It is a section in `readme.txt`, and there is no automated tool that generates it. WordPress.org cuts that section at 5,000 words, so move the oldest entries to `changelog.txt` when it gets close. A maintainer writes the entry for each new version before running the `prepare-release` script (see below). Entries group changes under category headings such as `*Security*`, `*Features*`, `*Fixes*`, and `*Enhancements*`. Use the categories that fit the release:
 
 ```md
 == Changelog ==

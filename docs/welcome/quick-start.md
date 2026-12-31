@@ -26,6 +26,6 @@ Let's create a simple author bio field group:
 
 ## Next Steps
 
-- Learn about [field types](../features/fields)
-- Explore [advanced features](../features/README)
+- Learn about [field types](../features/field)
+- Explore [advanced features](../features)
 - Read the [security guidelines](../concepts/security)

@@ -235,6 +235,31 @@ block prints on behalf of visitors or remote feeds is searched for shortcodes as
 * @param array  $block         The parsed block.
 * @return string
 
+## `scf_get_legacy_widget_settings()`
+
+Returns the settings of the widget that a Legacy Widget block renders.
+
+* @since SCF 6.9.14.1
+* @param array $attrs The block attributes.
+* @return mixed The settings, serialized if the block stores them itself.
+
+## `scf_escape_shortcodes_from_outside_block()`
+
+Escapes the [acf] shortcodes in a block's output, except the ones its author wrote in the block.
+
+* @since SCF 6.9.14
+* @param string $html The block output.
+* @param array  $own  What the author wrote: the parsed block, or its attributes and inner content.
+* @return string
+
+## `scf_escape_shortcodes_in_embed()`
+
+Shows the shortcodes in the title or HTML of an embed as text.
+
+* @since SCF 6.9.14.1
+* @param string|false $html The embed.
+* @return string|false
+
 ## `acf_bindings_should_reduce_user_data()`
 
 Checks whether a User field's value should be reduced to user IDs before it is
@@ -248,6 +273,18 @@ acf_bindings_flatten_value() outputs nothing for the nested arrays they'd produc
 * @param array|false    $field   The field array.
 * @param integer|string $post_id The ACF post ID the value is loaded from.
 * @param string         $context Where the value is output. Either 'shortcode' or 'bindings'.
+* @return boolean
+
+## `scf_bindings_links_unreadable_post()`
+
+Checks whether a Link or Page Link field links to a post the current user can't read.
+
+* The [acf] shortcode and ACF block bindings output nothing for such a field. Its formatted value
+only leaves those posts out inside ACF Blocks, and a post ID stored by the Link field's old format
+expands to the post's title.
+* @since SCF 6.9.13
+* @param array|false    $field   The field array.
+* @param integer|string $post_id The ACF post ID the value is loaded from.
 * @return boolean
 
 ## `acf_bindings_reduce_user_value()`
