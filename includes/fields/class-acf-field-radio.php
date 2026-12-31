@@ -348,11 +348,19 @@ if ( ! class_exists( 'acf_field_radio' ) ) :
 
 			// get raw $field (may have been changed via repeater field)
 			// if field is local, it won't have an ID
-			$selector = $field['ID'] ? $field['ID'] : $field['key'];
-			$field    = acf_get_field( $selector );
+			if ( ! empty( $field['ID'] ) ) {
+				$selector = $field['ID'];
+			} elseif ( ! empty( $field['key'] ) ) {
+				$selector = $field['key'];
+			} else {
+				// bail early if the field can't be identified
+				return $value;
+			}
 
-			// bail early if no ID (JSON only)
-			if ( ! $field['ID'] ) {
+			$field = acf_get_field( $selector );
+
+			// bail early if the field can't be loaded, or has no ID (JSON only)
+			if ( ! is_array( $field ) || empty( $field['ID'] ) ) {
 				return $value;
 			}
 
@@ -371,11 +379,14 @@ if ( ! class_exists( 'acf_field_radio' ) ) :
 			$max = (int) apply_filters( 'acf/fields/max_appended_choices', 1000, $field, $post_id );
 
 			// bail if the cap is reached; the normalized value still saves
-			if ( count( $field['choices'] ) >= $max ) {
+			if ( is_array( $field['choices'] ?? null ) && count( $field['choices'] ) >= $max ) {
 				return $value;
 			}
 
 			// update $field
+			if ( ! isset( $field['choices'] ) || ! is_array( $field['choices'] ) ) {
+				$field['choices'] = array();
+			}
 			$field['choices'][ $value ] = $value;
 
 			// save, see acf_field_select::append_user_choices_to_field() for why
