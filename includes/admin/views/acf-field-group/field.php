@@ -114,7 +114,7 @@ if ( isset( $field['conditional_logic'] ) && is_array( $field['conditional_logic
 					<?php
 					$wrapper_class = str_replace( '_', '-', $tab_key );
 					?>
-					<div class="acf-field-settings-main acf-field-settings-main-<?php echo esc_attr( $wrapper_class ); ?>">
+					<div class="acf-field-settings-main acf-field-settings-main-<?php echo esc_attr( $wrapper_class ); ?>" scf-field>
 						<?php
 						switch ( $tab_key ) {
 							case 'general':
@@ -138,7 +138,7 @@ if ( isset( $field['conditional_logic'] ) && is_array( $field['conditional_logic
 
 								if ( apply_filters( 'acf/field_group/enable_field_browser', true ) ) {
 									?>
-									<div class="acf-field acf-field-setting-browse-fields" data-append="type">
+									<div class="acf-field acf-field-setting-browse-fields" scf-field data-append="type">
 										<div class="acf-input">
 											<button class="acf-btn browse-fields">
 												<i class="acf-icon acf-icon-dots-grid"></i>

@@ -115,6 +115,11 @@ if ( ! class_exists( 'acf_admin_options_page' ) ) :
 			// get post_id (allow lang modification)
 			$this->page['post_id'] = acf_get_valid_post_id( $this->page['post_id'] );
 
+			$storage = acf_decode_post_id( $this->page['post_id'] );
+			if ( 'user' === $storage['type'] && $this->should_check_stored_user() && ! current_user_can( 'edit_user', $storage['id'] ) ) {
+				wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'secure-custom-fields' ), 403 );
+			}
+
 			// verify and remove nonce
 			if ( acf_verify_nonce( 'options' ) ) {
 
@@ -164,6 +169,20 @@ if ( ! class_exists( 'acf_admin_options_page' ) ) :
 					'default' => 2,
 				)
 			);
+		}
+
+
+		/**
+		 * Returns whether a page stored in user meta needs permission to edit that user.
+		 *
+		 * On multisite, a site administrator can create options pages but can't edit the network's users.
+		 *
+		 * @since SCF 6.9.14
+		 *
+		 * @return bool
+		 */
+		protected function should_check_stored_user(): bool {
+			return is_multisite();
 		}
 
 

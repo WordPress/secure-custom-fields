@@ -263,4 +263,56 @@ class Test_ACF_Field_Taxonomy extends Abstract_ACF_Field_Test {
 		// May return null or false.
 		$this->assertEmpty( $result );
 	}
+
+	/**
+	 * Test that a term added from the field keeps the backslashes in its name.
+	 */
+	public function test_ajax_add_term_keeps_backslashes() {
+		$field = $this->get_field();
+		acf_add_local_field( $field );
+
+		$user_id = wp_insert_user(
+			array(
+				'user_login' => 'taxonomy_term_admin',
+				'user_pass'  => 'password',
+				'user_email' => 'taxonomy-term-admin@example.com',
+				'role'       => 'administrator',
+			)
+		);
+		wp_set_current_user( $user_id );
+
+		$_REQUEST = wp_slash(
+			array(
+				'nonce'     => wp_create_nonce( 'acf_field_taxonomy_' . $field['key'] ),
+				'field_key' => $field['key'],
+				'term_name' => 'AC\\DC',
+			)
+		);
+
+		// The test database can't read the new term back, so stop once its name is known.
+		$saved_name = null;
+		$capture    = function ( $data ) use ( &$saved_name ) {
+			$saved_name = $data['name'];
+			return $data;
+		};
+		$halt       = function () {
+			throw new RuntimeException( 'halt' );
+		};
+		add_filter( 'wp_insert_term_data', $capture );
+		add_action( 'create_term', $halt );
+
+		try {
+			$this->field_instance->ajax_add_term();
+		} catch ( RuntimeException $e ) {
+			$this->assertSame( 'halt', $e->getMessage() );
+		} finally {
+			remove_filter( 'wp_insert_term_data', $capture );
+			remove_action( 'create_term', $halt );
+			$_REQUEST = array();
+			wp_set_current_user( 0 );
+			acf_remove_local_field( $field['key'] );
+		}
+
+		$this->assertSame( 'AC\\DC', $saved_name );
+	}
 }

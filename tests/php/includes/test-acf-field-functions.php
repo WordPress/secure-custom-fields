@@ -1849,4 +1849,26 @@ class Test_ACF_Field_Functions extends BaseTestCase {
 
 		wp_delete_post( $post_id, true );
 	}
+
+	/**
+	 * Field wrappers carry the scf-field attribute, which kses strips from posts.
+	 */
+	public function test_render_field_wrap_adds_scf_field_attribute() {
+		ob_start();
+		acf_render_field_wrap( acf_get_field( $this->field_key ) );
+		$processor = new WP_HTML_Tag_Processor( ob_get_clean() );
+
+		$this->assertTrue( $processor->next_tag( array( 'class_name' => 'acf-field' ) ) );
+		$this->assertSame( '', $processor->get_attribute( 'scf-field' ) );
+		$this->assertSame( '<div class="acf-field">x</div>', wp_kses_post( '<div class="acf-field" scf-field="">x</div>' ) );
+	}
+
+	/**
+	 * An unclosed tag in the instructions must not wrap the fields that follow.
+	 */
+	public function test_acf_render_field_instructions_closes_open_tags() {
+		$this->expectOutputString( '<p class="description">Wrap text in <b> to accent it.</b></p>' );
+
+		acf_render_field_instructions( array( 'instructions' => 'Wrap text in <b> to accent it.' ) );
+	}
 }

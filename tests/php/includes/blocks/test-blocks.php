@@ -1371,6 +1371,36 @@ class Test_Blocks extends BaseTestCase {
 	}
 
 	/**
+	 * Test that unclosed block comments don't stop block parsing or empty the content.
+	 */
+	public function test_parse_save_blocks_with_unclosed_block_comments() {
+		$this->register_block(
+			array(
+				'name'  => 'save-block',
+				'title' => 'Save Block',
+			)
+		);
+
+		$content = addslashes( '<!-- wp:acf/save-block {"name":"acf/other"} /-->' . str_repeat( '<!-- wp:a {"' . str_repeat( 'x', 80 ) . '"} ', 200 ) . '<p></p>' );
+		$limit   = ini_get( 'pcre.backtrack_limit' );
+
+		// phpcs:disable WordPress.PHP.IniSet.Risky -- Lowers the PCRE backtrack limit for this test only.
+		try {
+			ini_set( 'pcre.backtrack_limit', '5000' );
+			$parsed = acf_parse_save_blocks( $content );
+
+			ini_set( 'pcre.backtrack_limit', '1' );
+			$failed = acf_parse_save_blocks( $content );
+		} finally {
+			ini_set( 'pcre.backtrack_limit', $limit );
+		}
+		// phpcs:enable
+
+		$this->assertSame( str_replace( 'acf/other', 'acf/save-block', $content ), $parsed );
+		$this->assertSame( $content, $failed );
+	}
+
+	/**
 	 * Test that kses keeps bare ampersands in block data.
 	 */
 	public function test_kses_keeps_ampersands_in_block_data() {
@@ -1387,6 +1417,33 @@ class Test_Blocks extends BaseTestCase {
 			'<!-- wp:acf/kses-block {"name":"acf/kses-block","data":{"url":"https://example.com/?a=1\u0026amp;section=y"}} /-->',
 			wp_kses_post( $content )
 		);
+	}
+
+	/**
+	 * Test that unclosed block comments don't stop kses from keeping ampersands.
+	 */
+	public function test_kses_keeps_ampersands_with_unclosed_block_comments() {
+		$this->register_block(
+			array(
+				'name'  => 'kses-block',
+				'title' => 'Kses Block',
+			)
+		);
+
+		$block    = '<!-- wp:acf/kses-block {"name":"acf/kses-block","data":{"url":"https://example.com/?a=1\u0026section=y"}} /-->';
+		$unclosed = str_repeat( '<!-- wp:a {"' . str_repeat( 'x', 80 ) . '"} ', 200 ) . '<p></p>';
+		$limit    = ini_get( 'pcre.backtrack_limit' );
+
+		// phpcs:disable WordPress.PHP.IniSet.Risky -- Lowers the PCRE backtrack limit for this test only.
+		try {
+			ini_set( 'pcre.backtrack_limit', '5000' );
+			$normalized = acf_pre_kses_normalize_block_data( $block . $unclosed );
+		} finally {
+			ini_set( 'pcre.backtrack_limit', $limit );
+		}
+		// phpcs:enable
+
+		$this->assertSame( str_replace( '\u0026section', '\u0026amp;section', $block ) . $unclosed, $normalized );
 	}
 
 	/**

@@ -250,8 +250,8 @@ if ( ! class_exists( 'acf_field_google_map' ) ) :
 		 */
 		function load_value( $value, $post_id, $field ) {
 
-			// Ensure value is an array.
-			if ( $value ) {
+			// Ensure value is an array, as wp_parse_args() would URL-decode a string.
+			if ( $value && is_array( $value ) ) {
 				return wp_parse_args(
 					$value,
 					array(
@@ -285,6 +285,15 @@ if ( ! class_exists( 'acf_field_google_map' ) ) :
 			// decode JSON string.
 			if ( is_string( $value ) ) {
 				$value = json_decode( wp_unslash( $value ), true );
+
+				// JSON escapes such as \u003c hide markup from the kses that ran on the submitted string. Filter it for
+				// every user, as a block's value can be decoded while someone else views or saves the post.
+				$value = map_deep(
+					$value,
+					static function ( $item ) {
+						return is_string( $item ) && strpos( $item, '<' ) !== false ? acf_kses_post_deep( $item ) : $item;
+					}
+				);
 			}
 
 			// Ensure value is an array.

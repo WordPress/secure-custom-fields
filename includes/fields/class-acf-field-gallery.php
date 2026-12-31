@@ -1060,13 +1060,8 @@ if ( ! class_exists( 'acf_field_gallery' ) ) :
 			$images           = array();
 
 			foreach ( $value as $attachment_id ) {
-				// Create a temporary field config with the same output format.
-				$image_field = array(
-					'schema_output_format' => $field['schema_output_format'] ?? '',
-					'schema_property'      => $field['schema_property'] ?? '',
-				);
-
-				$formatted = $image_field_type->format_value_for_jsonld( $attachment_id, $post_id, $image_field );
+				// The Image formatter reads the same output format settings, and checks read access against this field.
+				$formatted = $image_field_type->format_value_for_jsonld( $attachment_id, $post_id, $field );
 				if ( $formatted ) {
 					$images[] = $formatted;
 				}

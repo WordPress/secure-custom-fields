@@ -1063,6 +1063,7 @@ function acf_rendered_block( $attributes, $content = '', $is_preview = false, $p
 			$content = '<div class="' . $class . '">' . $content . '</div>';
 		}
 
+		$html = scf_escape_shortcodes_from_outside_block( $html, array( $attributes, $content ) );
 		$html = acf_replace_inner_blocks_in_block_content( $content, $html );
 	}
 
@@ -1208,6 +1209,7 @@ function acf_rendered_block_v3( $attributes, $content = '', $is_preview = false,
 			$content = '<div class="' . $class . '">' . $content . '</div>';
 		}
 
+		$html = scf_escape_shortcodes_from_outside_block( $html, array( $attributes, $content ) );
 		$html = acf_replace_inner_blocks_in_block_content( $content, $html );
 	}
 
@@ -1296,10 +1298,19 @@ function acf_render_block( $attributes, $content = '', $is_preview = false, $pos
 	// Enqueue block type assets.
 	acf_enqueue_block_type_assets( $block );
 
+	// If the template of another block renders this one, both can have the same ID. Don't clear the values of
+	// other blocks here, because the block editor caches those saved in post meta before the render.
+	if ( null !== $previous_reader ) {
+		_scf_clear_block_values( $block['id'] );
+	}
+
 	$block = acf_add_block_meta_values( $block, $post_id );
 
 	// Setup postdata allowing get_field() to work.
-	acf_setup_meta( $block['data'], $block['id'], true );
+	$meta = acf_setup_meta( $block['data'], $block['id'], true );
+	if ( $meta && is_array( $meta ) ) {
+		acf_get_instance( 'ACF_Local_Meta' )->meta[ $block['id'] ] = _scf_set_block_field_references( $meta, $block );
+	}
 
 	// Call render_callback.
 	if ( is_callable( $block['render_callback'] ) ) {
@@ -1321,9 +1332,64 @@ function acf_render_block( $attributes, $content = '', $is_preview = false, $pos
 	// Reset postdata.
 	acf_reset_meta( $block['id'] );
 
+	// Block IDs come from the post content, so another block can have the same one.
+	_scf_clear_block_values( $block['id'] );
+
 	// Restore the previous block version and reader for the parent block's context.
 	acf_set_data( 'acf_current_block_version', $previous_version );
 	acf_set_data( 'acf_block_reader', $previous_reader );
+}
+
+/**
+ * Points the values of a block to the block's own fields.
+ *
+ * Block data comes from the post content, so its `_name` references may not match the block's fields.
+ *
+ * @since SCF 6.9.14.1
+ * @internal
+ *
+ * @param array $meta  The block's values and references.
+ * @param array $block The block.
+ * @return array
+ */
+function _scf_set_block_field_references( $meta, $block ) {
+	$fields = acf_get_block_fields( $block );
+
+	// Seamless clones are replaced by their sub fields there, but templates can also read them by name.
+	foreach ( $fields as $field ) {
+		$root_key = acf_get_field_root_key( $field );
+		if ( $root_key !== $field['key'] ) {
+			$fields[ $root_key ] = acf_get_field( $root_key );
+		}
+	}
+	$fields = array_filter( $fields );
+
+	// Each key is a value or the reference of one. Fields without data get no reference, or their default value would show.
+	$names = array_keys( $meta );
+	$names = array_unique( array_merge( $names, preg_replace( '/^_/', '', $names ) ) );
+
+	$keys = array();
+	while ( $fields ) {
+		$field = array_shift( $fields );
+
+		// The names of sub fields in rows have "\0" instead of the row number.
+		$pattern = '#^' . implode( '\d+', array_map( 'preg_quote', explode( "\0", $field['name'] ) ) ) . '$#D';
+		foreach ( preg_grep( $pattern, $names ) as $name ) {
+			// Cloned fields are found by the key of the original field.
+			$keys[ $name ][] = $field['__key'] ?? $field['key'];
+		}
+
+		$fields = array_merge( $fields, _acf_get_field_storage_sub_fields( $field ) );
+	}
+
+	foreach ( $keys as $name => $field_keys ) {
+		// Fields of the block can share a name.
+		if ( ! in_array( $meta[ "_$name" ] ?? '', $field_keys, true ) ) {
+			$meta[ "_$name" ] = $field_keys[0];
+		}
+	}
+
+	return $meta;
 }
 
 /**
@@ -1925,14 +1991,15 @@ function acf_get_empty_block_form_html( $block_name ) {
  */
 function acf_parse_save_blocks( $text = '' ) {
 
-	// Search text for dynamic blocks and modify attrs.
-	return addslashes(
-		preg_replace_callback(
-			'/<!--\s+wp:(?P<name>[\S]+)\s+(?P<attrs>{[\S\s]+?})\s+(?P<void>\/)?-->/',
-			'acf_parse_save_blocks_callback',
-			stripslashes( $text )
-		)
+	// Search text for dynamic blocks and modify attrs. (*SKIP) ends the search when
+	// the attributes never close, so the rest of the text is scanned only once.
+	$parsed = preg_replace_callback(
+		'/<!--\s+wp:(?P<name>[\S]+)\s+(?P<attrs>{(?:[^}]++|}(?!\s+\/?-->))*+(*SKIP)})\s+(?P<void>\/)?-->/',
+		'acf_parse_save_blocks_callback',
+		stripslashes( $text )
 	);
+
+	return null === $parsed ? $text : addslashes( $parsed );
 }
 
 // Hook into saving process.
@@ -2017,7 +2084,7 @@ function acf_pre_kses_normalize_block_data( $content ) {
 
 	try {
 		$normalized = preg_replace_callback(
-			'/<!--\s+wp:(?P<name>[\S]+)\s+(?P<attrs>{[\S\s]+?})\s+(?P<void>\/)?-->/',
+			'/<!--\s+wp:(?P<name>[\S]+)\s+(?P<attrs>{(?:[^}]++|}(?!\s+\/?-->))*+(*SKIP)})\s+(?P<void>\/)?-->/',
 			'acf_pre_kses_normalize_block_data_callback',
 			$content
 		);
@@ -2106,6 +2173,25 @@ function acf_ensure_block_id_prefix( $block_id ) {
 		return $block_id;
 	}
 	return 'block_' . $block_id;
+}
+
+/**
+ * Removes the cached field values of a block.
+ *
+ * @since SCF 6.9.14.1
+ * @internal
+ *
+ * @param string $block_id The block ID, with its prefix.
+ * @return void
+ */
+function _scf_clear_block_values( $block_id ) {
+	$store  = acf_get_store( 'values' );
+	$prefix = scf_get_value_cache_key( $block_id, '' );
+	foreach ( array_keys( $store->get_data() ) as $key ) {
+		if ( str_starts_with( $key, $prefix ) ) {
+			$store->remove( $key );
+		}
+	}
 }
 
 /**

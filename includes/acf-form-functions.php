@@ -134,7 +134,7 @@ function acf_save_post( $post_id = 0, $values = null ) {
 
 	// Filter $_POST data for users without the 'unfiltered_html' capability.
 	if ( ! acf_allow_unfiltered_html() ) {
-		$_POST['acf'] = acf_kses_post_deep( $_POST['acf'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Unslashed downstream by update handlers.
+		$_POST['acf'] = wp_slash( acf_kses_post_deep( wp_unslash( $_POST['acf'] ) ) );
 	}
 	// phpcs:enable WordPress.Security.NonceVerification.Missing
 
@@ -190,6 +190,59 @@ function _acf_save_submitted_values( callable $callback ) {
 		}
 	}
 }
+
+/**
+ * Checks whether the current user may save shortcodes that run when the text is displayed.
+ *
+ * Users who can edit posts, or posts of the given type, can already use shortcodes in the content they write.
+ *
+ * @since SCF 6.9.14.1
+ *
+ * @param string|false $post_type The type of the post being saved, or false when saving another object.
+ * @return boolean
+ */
+function scf_current_user_can_save_shortcodes( $post_type = false ): bool {
+	if ( current_user_can( 'edit_posts' ) ) {
+		return true;
+	}
+
+	$post_type = $post_type ? get_post_type_object( $post_type ) : null;
+
+	return $post_type && current_user_can( $post_type->cap->edit_posts );
+}
+
+/**
+ * Turns the shortcodes in a submitted text into plain text that looks the same, and its blocks into HTML.
+ *
+ * Shortcodes and blocks that the saved text already had are kept, so a user who can't write them can still edit a text
+ * that has them.
+ *
+ * @since SCF 6.9.14.1
+ *
+ * @param string $text  The submitted text, slashed.
+ * @param mixed  $saved The value it replaces, unslashed.
+ * @return string The text, slashed.
+ */
+function scf_disable_shortcodes( string $text, $saved = '' ): string {
+	// The submitted text has been through kses, so compare it with the saved text after kses.
+	$saved = is_string( $saved ) ? acf_kses_post_deep( $saved ) : '';
+
+	return wp_slash( ( new \SCF\Forms\Shortcode_Filter() )->filter( wp_unslash( $text ), $saved ) );
+}
+
+/**
+ * Leaves the character that disables a shortcode out of the URLs that WordPress makes from titles.
+ *
+ * @since SCF 6.9.14.1
+ *
+ * @param string $title The title.
+ * @return string
+ */
+function scf_remove_word_joiners( $title ) {
+	return str_replace( "\u{2060}", '', $title );
+}
+// Before WordPress encodes it.
+add_filter( 'sanitize_title', 'scf_remove_word_joiners', 9 );
 
 /**
  * _acf_do_save_post
@@ -646,8 +699,8 @@ function _acf_get_allowed_save_keys( $submitted, $args ) {
 	 *
 	 * @param array                $keys    The allowed top-level keys.
 	 * @param integer|string|array $post_id The object being saved. The user or comment ID for the `user` and
-	 *                                      `comment` contexts, the options page settings for `options_page`;
-	 *                                      the ACF post ID otherwise.
+	 *                                      `comment` contexts (0 while a registration is validated), the options
+	 *                                      page settings for `options_page`; the ACF post ID otherwise.
 	 */
 	$filter_arg = null === $args['filter_arg'] ? $args['post_id'] : $args['filter_arg'];
 	$keys       = apply_filters( "acf/form/{$args['context']}/allowed_field_keys", array_merge( $verified, $located ), $filter_arg );

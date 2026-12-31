@@ -20,8 +20,8 @@ Hook into all REST-enabled post type, taxonomy, and the user controllers in orde
 
 Add links to internal property for subsequent use in \ACF_Rest_Embed_Links::load_item_links().
 
-* @param       $post_id
-* @param array   $field
+* @param string|int $post_id The object ID.
+* @param array      $field   The field array.
 
 ### `load_item_links`
 
