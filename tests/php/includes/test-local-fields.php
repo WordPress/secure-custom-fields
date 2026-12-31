@@ -466,13 +466,9 @@ class Test_Local_Fields extends BaseTestCase {
 	}
 
 	/**
-	 * Test removing a field group does not remove its registered fields.
-	 *
-	 * NOTE: documents current behavior — possible bug: acf_remove_local_field_group()
-	 * only removes the group from the local store, leaving its (now orphaned) fields
-	 * registered in the local-fields store. Tracked in #458.
+	 * Test removing a field group also removes its registered fields.
 	 */
-	public function test_remove_local_field_group_leaves_fields_registered() {
+	public function test_remove_local_field_group_removes_its_fields() {
 		acf_add_local_field_group(
 			$this->make_group(
 				'group_orphan_test',
@@ -486,10 +482,59 @@ class Test_Local_Fields extends BaseTestCase {
 				)
 			)
 		);
+		acf_add_local_field_group(
+			$this->make_group(
+				'group_keep_test',
+				array(
+					array(
+						'key'   => 'field_keep',
+						'label' => 'Keep',
+						'name'  => 'keep',
+						'type'  => 'text',
+					),
+				)
+			)
+		);
 
 		acf_remove_local_field_group( 'group_orphan_test' );
 
-		$this->assertTrue( acf_is_local_field( 'field_orphan' ), 'Fields remain after their group is removed' );
+		$this->assertFalse( acf_is_local_field( 'field_orphan' ), 'Fields should be removed with their group (by key)' );
+		$this->assertFalse( acf_is_local_field( 'orphan' ), 'Fields should be removed with their group (by name)' );
+		$this->assertTrue( acf_is_local_field( 'field_keep' ), 'Fields of other groups should be untouched' );
+	}
+
+	/**
+	 * Test removing a field group also removes nested sub-fields.
+	 */
+	public function test_remove_local_field_group_removes_sub_fields() {
+		acf_add_local_field_group(
+			$this->make_group(
+				'group_nested_test',
+				array(
+					array(
+						'key'        => 'field_nested_repeater',
+						'label'      => 'Repeater',
+						'name'       => 'nested_repeater',
+						'type'       => 'repeater',
+						'sub_fields' => array(
+							array(
+								'key'   => 'field_nested_child',
+								'label' => 'Child',
+								'name'  => 'nested_child',
+								'type'  => 'text',
+							),
+						),
+					),
+				)
+			)
+		);
+
+		$this->assertTrue( acf_is_local_field( 'field_nested_child' ), 'Sub-field should exist before removal' );
+
+		acf_remove_local_field_group( 'group_nested_test' );
+
+		$this->assertFalse( acf_is_local_field( 'field_nested_repeater' ), 'Parent field should be removed' );
+		$this->assertFalse( acf_is_local_field( 'field_nested_child' ), 'Sub-field should be removed' );
 	}
 
 	// =========================================================================
