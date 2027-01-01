@@ -509,6 +509,11 @@
         "parent": "field",
         "markdown_source": "https://github.com/wordpress/secure-custom-fields/blob/trunk/docs/features/field/range/index.md"
     },
+    "features/field/relationship": {
+        "slug": "relationship",
+        "parent": "field",
+        "markdown_source": "https://github.com/wordpress/secure-custom-fields/blob/trunk/docs/features/field/relationship/index.md"
+    },
     "features/field/repeater": {
         "slug": "repeater",
         "parent": "field",
@@ -693,6 +698,11 @@
         "slug": "range-tutorial",
         "parent": "range",
         "markdown_source": "https://github.com/wordpress/secure-custom-fields/blob/trunk/docs/features/field/range/tutorial.md"
+    },
+    "features/field/relationship/tutorial": {
+        "slug": "relationship-tutorial",
+        "parent": "relationship",
+        "markdown_source": "https://github.com/wordpress/secure-custom-fields/blob/trunk/docs/features/field/relationship/tutorial.md"
     },
     "features/field/repeater/tutorial": {
         "slug": "repeater-tutorial",
