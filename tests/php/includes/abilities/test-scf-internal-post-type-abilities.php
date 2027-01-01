@@ -554,6 +554,32 @@ class Test_SCF_Internal_Post_Type_Abilities extends BaseTestCase {
 	}
 
 	/**
+	 * Test create_callback slashes incoming data before saving so backslashes survive.
+	 */
+	public function test_create_callback_preserves_backslashes_in_settings() {
+		$input = array(
+			'key'    => 'post_type_phpunit_test',
+			'title'  => 'My\\Post Type',
+			'labels' => array( 'name' => 'A\\B' ),
+		);
+
+		$mock     = $this->inject_mock_instance( array( 'get_post' => false ) );
+		$captured = null;
+		$mock->expects( $this->once() )
+			->method( 'update_post' )
+			->willReturnCallback(
+				function ( $entity ) use ( &$captured ) {
+					$captured = $entity;
+					return $entity;
+				}
+			);
+
+		$this->abilities->create_callback( $input );
+
+		$this->assertSame( $input, wp_unslash( $captured ) );
+	}
+
+	/**
 	 * Test get_callback returns WP_Error with not_found code and 404 status for non-existent entity
 	 */
 	public function test_get_taxonomy_callback_not_found() {

@@ -660,7 +660,7 @@ if ( ! class_exists( 'SCF_Internal_Post_Type_Abilities' ) ) :
 				);
 			}
 
-			$entity = $this->instance()->update_post( $input );
+			$entity = $this->instance()->update_post( wp_slash( $input ) );
 			if ( ! $entity ) {
 				return new WP_Error(
 					'create_failed',
@@ -686,7 +686,7 @@ if ( ! class_exists( 'SCF_Internal_Post_Type_Abilities' ) ) :
 				return $this->not_found_error();
 			}
 
-			$entity = $this->instance()->update_post( array_merge( $existing, $input ) );
+			$entity = $this->instance()->update_post( wp_slash( array_merge( $existing, $input ) ) );
 			if ( ! $entity ) {
 				return new WP_Error(
 					'update_failed',

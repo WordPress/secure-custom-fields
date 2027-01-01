@@ -386,7 +386,7 @@ if ( ! class_exists( 'ACF_Field_Group' ) ) {
 
 			// Duplicate fields and update post.
 			acf_duplicate_fields( $fields, $post['ID'] );
-			$post = $this->update_post( $post );
+			$post = $this->update_post( wp_slash( $post ) );
 
 			/**
 			 * Fires immediately after an ACF post has been duplicated.
@@ -551,7 +551,7 @@ if ( ! class_exists( 'ACF_Field_Group' ) ) {
 					}
 
 					// Save field.
-					$field = acf_update_field( $field );
+					$field = acf_update_field( wp_slash( $field ) );
 
 					// Add field data to $ids map for children.
 					$ids[ $field['key'] ] = $field['ID'];
@@ -559,7 +559,7 @@ if ( ! class_exists( 'ACF_Field_Group' ) ) {
 			}
 
 			// Save field group.
-			$post = $this->update_post( $post );
+			$post = $this->update_post( wp_slash( $post ) );
 
 			// Enable filters again.
 			acf_enable_filters( $filters );

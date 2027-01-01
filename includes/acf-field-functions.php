@@ -1644,7 +1644,7 @@ function acf_duplicate_field( $id = 0, $parent_id = 0 ) {
 			$field = apply_filters( 'acf/duplicate_field', $field );
 
 			// Update and return.
-			return acf_update_field( $field );
+			return acf_update_field( wp_slash( $field ) );
 		}
 	);
 }
