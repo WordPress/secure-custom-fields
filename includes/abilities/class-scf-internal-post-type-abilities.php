@@ -625,7 +625,7 @@ if ( ! class_exists( 'SCF_Internal_Post_Type_Abilities' ) ) :
 		 */
 		public function list_callback( $input ) {
 			$filter = isset( $input['filter'] ) ? $input['filter'] : array();
-			return $this->instance()->filter_posts( $this->instance()->get_posts(), $filter );
+			return array_values( $this->instance()->filter_posts( $this->instance()->get_posts(), $filter ) );
 		}
 
 		/**

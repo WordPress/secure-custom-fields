@@ -57,7 +57,7 @@ if ( ! class_exists( 'SCF_Field_Group_Abilities' ) ) :
 			$filter['ignore_location_rules'] = true;
 
 			$instance = acf_get_internal_post_type_instance( $this->internal_post_type );
-			return $instance->filter_posts( $instance->get_posts(), $filter );
+			return array_values( $instance->filter_posts( $instance->get_posts(), $filter ) );
 		}
 	}
 
